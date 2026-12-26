@@ -14,7 +14,7 @@ Ask for "a glue compressor at 4:1 with 30 ms of attack" and the agent sets 4:1 a
 you what to listen for. It does not guess that 30 ms is "0.42".
 
 This repository is **tool-agnostic**: one skill in the open [Agent Skills](https://agentskills.io) format, plus plain
-Python scripts. It works with Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode, Windsurf and any other
+Python scripts. It works with Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode and any other
 agent that can **run shell commands on the computer where Live is open**.
 
 ## What it does
@@ -61,7 +61,7 @@ npx skills add fugazi/ableton-live-skills --skill ableton-live --global
 | Claude Code | [docs/claude-code-setup.md](docs/claude-code-setup.md) |
 | Cursor | [docs/cursor-setup.md](docs/cursor-setup.md) |
 | GitHub Copilot | [docs/copilot-setup.md](docs/copilot-setup.md) |
-| Codex, Gemini CLI, OpenCode, Windsurf and others | [docs/other-agents-setup.md](docs/other-agents-setup.md) |
+| Codex, Gemini CLI, OpenCode and others | [docs/other-agents-setup.md](docs/other-agents-setup.md) |
 
 ## Try it
 
@@ -105,6 +105,6 @@ Measured scales for more plugins and reports from Windows are the most useful co
 
 ## License and trademarks
 
-[MIT](LICENSE). This is an unofficial project, not affiliated with or endorsed by Ableton AG, Universal Audio, Solid
-State Logic, Pulse Techniques, Studer or any other brand mentioned. All trademarks belong to their owners and are used
-only to identify compatible products. No third-party code, presets or samples are included.
+[MIT](LICENSE). This is an unofficial project, not affiliated with or endorsed by any brand mentioned in
+it. All trademarks belong to their respective owners and are used only to identify compatible products. No third-party
+code, presets or samples are included.

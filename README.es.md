@@ -15,7 +15,7 @@ No supone que 30 ms es "0.42".
 
 El repositorio es **independiente de la herramienta**: un skill en el formato abierto
 [Agent Skills](https://agentskills.io) y scripts sencillos de Python. Funciona con Claude Code, Codex, Cursor, GitHub
-Copilot, Gemini CLI, OpenCode, Windsurf y cualquier otro agente que pueda **ejecutar comandos en el mismo computador
+Copilot, Gemini CLI, OpenCode y cualquier otro agente que pueda **ejecutar comandos en el mismo computador
 donde está abierto Live**. El skill está escrito en inglés, pero el agente responde en tu idioma.
 
 ## Qué hace
@@ -87,6 +87,6 @@ un proyecto aparte: su servidor MCP, que este skill no necesita ni inicia, tiene
 
 ## Licencia y marcas
 
-[MIT](LICENSE). Proyecto no oficial, sin relación ni respaldo de Ableton AG, Universal Audio, Solid State Logic, Pulse
-Techniques, Studer ni otras marcas mencionadas. Las marcas pertenecen a sus dueños y se usan solo para identificar
-productos compatibles. No se incluye código, presets ni samples de terceros.
+[MIT](LICENSE). Proyecto no oficial, sin relación ni respaldo de ninguna de las marcas mencionadas. Todas las
+marcas pertenecen a sus respectivos dueños y se usan solo para identificar productos compatibles. No se incluye código,
+presets ni samples de terceros.

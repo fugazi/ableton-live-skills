@@ -16,7 +16,6 @@ The command detects the agents you have and asks where to install. To choose one
 | Codex | `codex` | `.agents/skills/` |
 | Gemini CLI | `gemini-cli` | `.agents/skills/` |
 | OpenCode | `opencode` | `.agents/skills/` |
-| Windsurf | `windsurf` | `.agents/skills/` |
 | Antigravity | `antigravity` | `.agents/skills/` |
 | Roo Code | `roo` | `.agents/skills/` |
 
