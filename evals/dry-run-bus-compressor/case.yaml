@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: dry-run-bus-compressor
+expected_outcome: |
+  Reads the current values and simulates the change in real units, without writing to the set.

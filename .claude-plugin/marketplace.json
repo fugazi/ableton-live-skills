@@ -1,0 +1,16 @@
+{
+  "name": "fugazi-music-production",
+  "description": "AI skills for music production.",
+  "owner": {
+    "name": "Douglas Urrea Ocampo"
+  },
+  "plugins": [
+    {
+      "name": "ableton-live",
+      "source": "./",
+      "description": "Control Ableton Live from your AI agent: plugin and device parameters in real units, mixer, instruments, MIDI clips, with every change verified and reversible.",
+      "category": "music",
+      "keywords": ["ableton", "ableton-live", "ableton-mcp", "music-production", "mixing", "midi", "daw", "vst3", "skills"]
+    }
+  ]
+}

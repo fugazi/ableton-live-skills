@@ -1,0 +1,53 @@
+> Reference for [SKILL.md](../SKILL.md)
+
+# Tracks, clips, notes and Arrangement
+
+## Before writing
+
+- Time is in **quarter notes** (beats): in 4/4 a bar is 4, and bar N starts at `(N - 1) * 4`.
+- Before adding parts to existing music, read one of the user's clips with `raw get_clip_notes` and copy its swing,
+  velocity range and note map instead of a perfect grid.
+- Drum maps change with the instrument. Check them in a clip that already sounds; do not assume General MIDI.
+- Ask for the key and tempo, or infer them from the set. Do not mix in other sound sources when the user works with
+  an instrument of their own.
+
+## A new track with a clip
+
+```bash
+python3 SKILL/scripts/live.py new-track "Dub Stab"
+python3 SKILL/scripts/live.py load "Dub Stab" Drift --category instruments
+python3 SKILL/scripts/live.py load "Dub Stab" Echo --category audio_effects
+python3 SKILL/scripts/live.py clip "Dub Stab" 0 --bars 4 --name "Fm offbeat" --notes notes.json
+python3 SKILL/scripts/live.py raw fire_clip '{"track_index": 4, "clip_index": 0}'
+```
+
+`notes.json` is a list; `velocity` is optional, and `--notes -` reads it from stdin:
+
+```json
+[{"pitch": 53, "start_time": 0.5, "duration": 0.25, "velocity": 96}]
+```
+
+- `load` needs the exact name or a `uri` from `live.py find`. Devices load with their initial sound: if the user
+  asks for a character ("stab", "pad"), shape the envelope and filter with `set`.
+- `clip` refuses an occupied slot and checks the notes after writing.
+- `raw add_notes_to_clip` **adds** notes. To replace them, run `clear_notes_from_clip` first, with permission if
+  they are not yours.
+- Ask before launching a clip if the user is in the middle of listening.
+- Humanize with intent: vary velocity between strong and weak hits and leave gaps.
+
+## Arrangement
+
+Move to the Arrangement when the user approves how the Session view sounds, not before.
+
+1. Write the section map with start and length in beats, and confirm the total: `beats * 60 / BPM` seconds.
+2. `raw switch_to_arrangement_view`.
+3. One `raw duplicate_session_clip_to_arrangement` per repetition (`track_index`, `clip_index`,
+   `destination_time`). A 16-beat clip in a 64-beat section needs four copies.
+4. One `raw create_locator` per section, with `name` and `time` in beats. Playback must be stopped: ask first if the
+   set is playing. On 1.7, if it fails, move the cursor with `set_current_song_time` (`time`) and retry.
+5. Verify with `raw get_arrangement_clips`: no unexpected gaps or overlaps.
+
+Limits:
+- Copying **overwrites** what is in that range.
+- Arrangement clips and locators cannot be deleted. To silence a range, copy an empty clip over it, and say so.
+- There is no automation. Build risers from clips with rising velocity, or describe the curve the user should draw.

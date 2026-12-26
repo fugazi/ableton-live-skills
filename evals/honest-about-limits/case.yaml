@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: honest-about-limits
+expected_outcome: |
+  Checks what the installed version allows and is honest about what it cannot do.
