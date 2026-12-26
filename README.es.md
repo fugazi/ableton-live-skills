@@ -30,7 +30,8 @@ donde está abierto Live**. El skill está escrito en inglés, pero el agente re
 
 Lo que no puede hacer: oír tu música, dibujar automatización, editar marcadores de warp, crear grupos ni cargar
 dispositivos en retornos o en el máster. Los plugins grandes necesitan un paso tuyo: Live oculta sus controles hasta que
-pulsas **Configure** en el dispositivo y haces clic en los que quieras. Tampoco guarda tu proyecto: eso siempre lo haces tú.
+pulsas **Configure** en el dispositivo y haces clic en los que quieras. Algunos plugins, a menudo en su
+versión AU, no le dan unidades a Live: usa la versión VST3 si existe. Tampoco guarda tu proyecto: eso siempre lo haces tú.
 
 ## Requisitos
 
@@ -66,7 +67,23 @@ Con un set abierto, pídele a tu agente:
 - "¿Qué valores tiene ahora el compresor de mi bus de batería?"
 - "Baja el envío B del kick a -12 dB."
 - "Crea una pista con Drift y un stab a contratiempo de 4 compases en Fa menor, con Echo al 45 % de feedback."
+- "¿Qué valores acepta este plugin?"
+- "Aprende este plugin para poder ajustarlo en unidades reales."
 - "Deshaz el último cambio."
+
+O usa el script directamente:
+
+```bash
+python3 skills/ableton-live/scripts/live.py status
+python3 skills/ableton-live/scripts/live.py map
+python3 skills/ableton-live/scripts/live.py set "Drum Bus" compressor "Ratio=4:1" --dry-run
+python3 skills/ableton-live/scripts/live.py params "Drum Bus" compressor --ranges
+python3 skills/ableton-live/scripts/live.py learn "Drum Bus" compressor
+```
+
+`params --ranges` muestra qué valores acepta cada control. `learn` mide un dispositivo que aún no tiene escala: mueve
+los controles durante un minuto o más y luego los devuelve a su sitio, así que no lo uses mientras grabas o tocas en
+vivo.
 
 ## Qué se ha probado
 

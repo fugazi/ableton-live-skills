@@ -29,7 +29,8 @@ agent that can **run shell commands on the computer where Live is open**.
 
 What it cannot do: hear your music, draw automation, edit warp markers, create groups, or load devices on returns or
 main. Large plugins need one step from you: Live hides their controls until you press **Configure** on the device and
-click the ones you want. It does not save your project either; that is always up to you.
+click the ones you want. Some plugins, often in their AU version, give Live no units: use the VST3 version when there is
+one. It does not save your project either; that is always up to you.
 
 ## Requirements
 
@@ -71,6 +72,8 @@ With a set open, ask your agent in any language:
 - "What does the compressor on my drum bus have right now?"
 - "Lower send B on the kick to -12 dB."
 - "Create a track with Drift and a 4-bar offbeat stab in F minor, with Echo at 45 % feedback."
+- "Which values does this plugin accept?"
+- "Learn this plugin so you can set it in real units."
 - "Undo the last change."
 
 Or use the script directly:
@@ -79,7 +82,12 @@ Or use the script directly:
 python3 skills/ableton-live/scripts/live.py status
 python3 skills/ableton-live/scripts/live.py map
 python3 skills/ableton-live/scripts/live.py set "Drum Bus" compressor "Ratio=4:1" --dry-run
+python3 skills/ableton-live/scripts/live.py params "Drum Bus" compressor --ranges
+python3 skills/ableton-live/scripts/live.py learn "Drum Bus" compressor
 ```
+
+`params --ranges` lists what each control accepts. `learn` measures a device that has no scale yet: it moves the
+controls for a minute or more and then puts them back, so do not run it while recording or performing.
 
 ## What has been tested
 
