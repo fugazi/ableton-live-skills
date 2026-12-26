@@ -5,28 +5,55 @@ Response shapes were copied from Remote Script 1.9.0. `version` 1.7 removes the 
 import json
 import socketserver
 import threading
+from pathlib import Path
 
 NEW = ["get_device_chain", "set_device_parameter_value", "get_mixer_state", "set_track_mixer", "search_browser"]
 BROWSER = {
     "instruments": [("Drift", "query:Synths#Drift"), ("Operator", "query:Synths#Operator")],
     "audio_effects": [("Echo", "query:AudioFx#Echo"), ("Reverb", "query:AudioFx#Reverb")],
-    "midi_effects": [], "plugins": [("Folder Synth", "query:Plugins#Folder%20Synth")],
+    "midi_effects": [], "plugins": [("Folder Synth", "query:Plugins#Folder%20Synth"),
+                                    ("Raum", "query:Plugins#AUv2:NI:Raum"), ("Raum", "query:Plugins#VST3:NI:Raum"),
+                                    ("Old Echo", "query:Plugins#AUv2:X:Old"), ("Old Echo", "query:Plugins#VST:Local:Old")],
 }
 
 
-def param(name, value, text=None, low=0.0, high=1.0):
-    return dict(name=name, value=value, min=low, max=high, text=text or (lambda v: f"{v:.2f}"))
+def param(name, value, text=None, low=0.0, high=1.0, choices=None):
+    if choices:
+        text, high = lambda v: choices[int(v)], len(choices) - 1
+    return dict(name=name, value=value, min=low, max=high, text=text or (lambda v: f"{v:.2f}"), choices=choices)
+
+
+def ssl_param(name, value):
+    """Shows what the plugin shows, as Live does: straight lines or steps between the measured points."""
+    path = Path(__file__).parent.parent / "skills/ableton-live/assets/scales/plugins/uadx-ssl-g-bus-compressor.json"
+    entry = next(q for q in json.loads(path.read_text(encoding="utf-8"))["params"] if q["name"] == name)
+    points = entry["points"]
+
+    def text(v):
+        if entry["steps"]:
+            return min(points, key=lambda q: abs(q[0] - v))[1]
+        (x0, a), (x1, b) = next((q for q in zip(points, points[1:]) if v <= q[1][0]), points[-2:])
+        a, b = float(a.split()[0]), float(b.split()[0])
+        return f"{a + (b - a) * (v - x0) / (x1 - x0):.1f} dB"
+    return param(name, value, text)
 
 
 class FakeLive:
     def __init__(self, version="1.9.0"):
-        self.version, self.log, self.frozen = version, [], False
-        bus = dict(name="UADx SSL G Bus Compressor", params=[param("Device On", 1.0), param("Ratio", 0.0), param("Thresh", 1.0)])
-        echo = dict(name="Echo", params=[
+        self.version, self.log, self.frozen, self.playing = version, [], False, False
+        bus = dict(name="UADx SSL G Bus Compressor", params=[param("Device On", 1.0), ssl_param("Ratio", 0.0), ssl_param("Thresh", 1.0)])
+        echo = dict(name="Echo", class_name="Echo", params=[
             param("Device On", 1.0),
             param("Feedback", 0.2, lambda v: f"{round(v * 150)} %"),
             param("L Time", 0.5, lambda v: f"{v * 1000:.0f} ms"),
-            param("Oct", 0, lambda v: f"{v:g}", -3, 3)])
+            param("Oct", 0, lambda v: f"{v:g}", -3, 3),
+            param("Freq", 0.5, lambda v: f"{20 * 1000 ** v:.0f} Hz"),
+            param("Release", 1, lambda v: [".1", ".2", ".4", ".6", ".8", "1.2", "A"][round(v)], 0, 6),
+            param("Mode", 1, choices=["Sync", "Time", "Off"])])
+        self.sampler = dict(name="Sampler", class_name="MultiSampler", params=[
+            param("Device On", 1.0), param("Osc On", 0, choices=["Off", "On"]),
+            param("Volume", 0.5, lambda v: f"{v * 48 - 36:.1f} dB"), param("Decay", 0.6, lambda v: f"{v * 1000:.0f} ms")])
+        self.audio_unit = dict(name="Raum", class_name="AuPluginDevice", params=[param("Device On", 1.0), param("Mix", 0.05)])
         self.tracks = [self.track("Kick"), self.track("2 Drum Bus", [bus]), self.track("Pad", [echo])]
         self.returns = [self.track("A-Reverb", [dict(name="Reverb", params=[param("Decay", 0.5, lambda v: f"{v * 10:.1f} s")])]),
                         self.track("B-Delay")]
@@ -37,14 +64,23 @@ class FakeLive:
         return dict(name=name, devices=list(devices), volume=0.0, pan=0.0, mute=False, solo=False, sends=[0.0, 0.0], clips={})
 
     # helpers
+    def reshape(self):
+        """Like Live's Sampler: a switch inserts controls before the others."""
+        rows = [q for q in self.sampler["params"] if q["name"] != "O Volume"]
+        if rows[1]["value"]:
+            old = [q for q in self.sampler["params"] if q["name"] == "O Volume"]
+            rows[2:2] = old or [param("O Volume", 0.1, lambda v: f"{v * 100:.0f} %")]
+        self.sampler["params"] = rows
+
     def place(self, p):
         kind = p.get("track_type", "track")
         return self.main if kind == "master" else (self.returns if kind == "return" else self.tracks)[p["track_index"]]
 
     def device_json(self, i, d, full=False):
-        out = dict(index=i, name=d["name"])
+        out = dict(index=i, name=d["name"], class_name=d.get("class_name", "PluginDevice"))
         if full:
-            out["parameters"] = [dict(name=q["name"], value=q["value"], min=q["min"], max=q["max"], index=j)
+            out["parameters"] = [dict(name=q["name"], value=q["value"], min=q["min"], max=q["max"], index=j,
+                                      is_quantized=bool(q["choices"]))
                                  for j, q in enumerate(d["params"])]
         return out
 
@@ -59,7 +95,7 @@ class FakeLive:
 
     def get_session_info(self, p):
         return dict(tempo=120.0, signature_numerator=4, signature_denominator=4, track_count=len(self.tracks),
-                    return_track_count=len(self.returns), is_playing=False)
+                    return_track_count=len(self.returns), is_playing=self.playing)
 
     def get_session_snapshot(self, p):
         full = p["include_params"]
@@ -73,8 +109,10 @@ class FakeLive:
 
     def store(self, q, value):
         self.log.append((q["name"], round(value, 4)))
+        value = round(value) if q["name"] == "Release" else value          # a selector that Live does not declare
         if not self.frozen:
             q["value"] = value
+            self.reshape()
 
     def set_device_parameter(self, p):
         self.store(self.tracks[p["track_index"]]["devices"][p["device_index"]]["params"][p["parameter_index"]], p["value"])
@@ -83,18 +121,25 @@ class FakeLive:
     def get_device_chain(self, p):
         devices = []
         for i, d in enumerate(self.place(p)["devices"]):
-            rows = [dict(parameter_index=j, parameter_id=f"p{j}", name=q["name"], value=q["value"], min=q["min"],
+            rows = [dict(parameter_index=j, parameter_id=q["name"], name=q["name"], value=q["value"], min=q["min"],
                          max=q["max"], display=q["text"](q["value"])) for j, q in enumerate(d["params"])]
             devices.append(dict(device_path=[i], target_id=f"d{i}", name=d["name"], parameters=rows))
         return dict(target_id="t", devices=devices)
 
     def set_device_parameter_value(self, p):
         q = self.place(p)["devices"][p["device_path"][0]]["params"][p["parameter_index"]]
+        if p["parameter_id"] != q["name"]:
+            raise ValueError("Target identity changed; read the target again")
         if "display_value" in p:                      # same failures as Live 12.4
             if q["name"] == "Feedback":
                 raise ValueError("Display value cannot be resolved without ambiguity")
             if q["name"] == "Oct":
                 raise ValueError("Readback mismatch for value")
+            if q["choices"]:
+                if p["display_value"] not in q["choices"]:
+                    raise ValueError("Quantized display value is missing or ambiguous")
+                return self.set_device_parameter_value(
+                    dict({k: v for k, v in p.items() if k != "display_value"}, value=q["choices"].index(p["display_value"])))
             hits = [v / 1000 for v in range(1001) if q["text"](v / 1000) == p["display_value"]]
             if not hits:
                 raise ValueError("Display value is out of range")
@@ -139,6 +184,7 @@ class FakeLive:
         return dict(results=rows, truncated=False)
 
     def load_browser_item(self, p):
+        self.log.append(("load", p["item_uri"]))
         name = next(n for rows in BROWSER.values() for n, u in rows if u == p["item_uri"])
         if not self.frozen:
             self.tracks[p["track_index"]]["devices"].append(dict(name=name, params=[param("Device On", 1.0)]))
@@ -188,8 +234,8 @@ class FakeLive:
                         message = json.loads(data.decode())
                     except ValueError:
                         continue
+                    data = b""
                     self.request.sendall(json.dumps(live.answer(message)).encode())
-                    return
 
         self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True

@@ -1,0 +1,11 @@
+{"device": "Velocity", "source": "learned through Live", "class": "MidiVelocity", "params": [
+{"name":"Drive","steps":0,"points":[[-1.0,"-1.00"],[1.0,"1.00"]]},
+{"name":"Compand","steps":0,"points":[[-1.0,"-1.00"],[1.0,"1.00"]]},
+{"name":"Random","steps":0,"points":[[0.0,"0"],[64.0,"64"]]},
+{"name":"Mode","steps":2,"points":[[0.0,"Clip"],[1.0,"Gate"],[2.0,"Fixed"]]},
+{"name":"Operation","steps":2,"points":[[0.0,"Velocity"],[1.0,"Rel. Vel."],[2.0,"Both"]]},
+{"name":"Out Hi","steps":0,"points":[[0.0,"0"],[127.0,"127"]]},
+{"name":"Out Low","steps":0,"points":[[0.0,"0"],[127.0,"127"]]},
+{"name":"Range","steps":0,"points":[[0.0,"0"],[127.0,"127"]]},
+{"name":"Lowest","steps":0,"points":[[0.0,"0"],[127.0,"127"]]}
+]}

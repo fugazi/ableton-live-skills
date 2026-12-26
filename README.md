@@ -21,14 +21,15 @@ agent that can **run shell commands on the computer where Live is open**.
 
 | Area | Examples |
 |---|---|
-| Parameters in real units | `"Ratio=4:1" "Attack=30 ms" "Thresh=-6 dB"` on native devices and plugins |
+| Parameters in real units | `"Ratio=4:1" "Attack=30 ms" "Thresh=-6 dB"` on any device: Live's own, Max for Live and plugins |
 | Mixer | Volume in dB, pan, sends, mute and solo, on tracks, returns and main |
 | Building | New tracks, instruments, effects, MIDI clips with notes, Arrangement from clips |
 | Safety | Dry run, read-back after every write, `undo`, `backup`, `diff`, `restore` |
-| Plugin measuring (macOS) | Learns what a VST3 shows at each position, without touching your set |
+| Learning devices | Measures what each control shows. Scales for 55 Live devices and 43 plugins are included |
 
 What it cannot do: hear your music, draw automation, edit warp markers, create groups, or load devices on returns or
-main. It does not save your project either; that is always up to you.
+main. Large plugins need one step from you: Live hides their controls until you press **Configure** on the device and
+click the ones you want. It does not save your project either; that is always up to you.
 
 ## Requirements
 
@@ -88,7 +89,7 @@ python3 skills/ableton-live/scripts/live.py set "Drum Bus" compressor "Ratio=4:1
 | Live 12.4 on macOS, Remote Script 1.7.1 | Reading, parameters, undo and backup tested on a real set |
 | Python scripts on macOS, Linux and Windows | Covered by automated tests with a simulated Live |
 | Live on Windows, Live 11 | Should work; not tested. Reports are welcome |
-| Measuring VST3 plugins | macOS only |
+| Measuring devices | Through Live on any system; VST3 files without opening Live, on macOS only |
 
 This is version 0.x: commands may still change. Save your project before letting any agent work on it.
 

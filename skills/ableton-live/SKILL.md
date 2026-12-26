@@ -62,9 +62,9 @@ linear. On the Studer A800, Input 0.5 is 0 dB, but 0.25 is -6 and 0.75 is +12. *
 a guessed value looks right and sounds wrong.
 
 1. **Back up** before changing more than one device: `live.py backup`.
-2. **Read**: `live.py params "Drum Bus" ssl`. Values appear in real units when a measured scale exists or, with
-   script 1.9, as Live shows them. If it says "no scale", measure the plugin
-   ([device-parameters.md](references/device-parameters.md)).
+2. **Read**: `live.py params "Drum Bus" ssl`; add `--ranges` to see what each control accepts. With script 1.9 this
+   works for any device: Live's own, Max for Live and plugins. If it says "no scale" or "no units", or a control you
+   need is missing, read [device-parameters.md](references/device-parameters.md).
 3. **Dry-run, then write**, in real units:
    ```bash
    python3 SKILL/scripts/live.py set "Drum Bus" ssl "Ratio=4:1" "Attack=30 ms" "Thresh=-6 dB" --dry-run
@@ -112,7 +112,7 @@ In the user's language, with the units they see on screen and never internal val
 ## References
 
 - [capabilities.md](references/capabilities.md): what each Remote Script version can do, limits, raw commands.
-- [device-parameters.md](references/device-parameters.md): value formats, measuring a plugin, known traps.
+- [device-parameters.md](references/device-parameters.md): value formats, measuring any device, known traps.
 - [midi-arrangement.md](references/midi-arrangement.md): tracks, notes, clips, Arrangement and locators.
 - [mixing.md](references/mixing.md): gain staging, bus compression, fair A/B, meters and plugin windows.
 - [troubleshooting.md](references/troubleshooting.md): symptoms, causes and fixes.

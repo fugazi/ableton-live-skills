@@ -1,0 +1,15 @@
+{"device": "Drum Buss", "source": "learned through Live", "class": "DrumBuss", "params": [
+{"name":"Compressor On","steps":1,"points":[[0.0,"Off"],[1.0,"On"]]},
+{"name":"Drive","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]},
+{"name":"Drive Type","steps":2,"points":[[0.0,"Soft"],[1.0,"Medium"],[2.0,"Hard"]]},
+{"name":"Crunch","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]},
+{"name":"Damping Freq","steps":0,"points":[[0.0,"500 Hz"],[0.0625,"630 Hz"],[0.125,"793 Hz"],[0.1875,"999 Hz"],[0.25,"1.26 kHz"],[0.3125,"1.58 kHz"],[0.375,"1.99 kHz"],[0.4375,"2.51 kHz"],[0.5,"3.16 kHz"],[0.5625,"3.98 kHz"],[0.625,"5.01 kHz"],[0.6875,"6.32 kHz"],[0.75,"7.95 kHz"],[0.8125,"10.0 kHz"],[0.875,"12.6 kHz"],[0.9375,"15.9 kHz"],[1.0,"20.0 kHz"]]},
+{"name":"Transients","steps":0,"points":[[-1.0,"-1.00"],[1.0,"1.00"]]},
+{"name":"Boom Freq","steps":0,"points":[[0.0,"30.0 Hz"],[0.125,"34.4 Hz"],[0.25,"39.5 Hz"],[0.375,"45.3 Hz"],[0.5,"52.0 Hz"],[0.625,"59.6 Hz"],[0.75,"68.4 Hz"],[0.875,"78.5 Hz"],[1.0,"90.0 Hz"]]},
+{"name":"Boom Amt","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]},
+{"name":"Boom Decay","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]},
+{"name":"Boom Audition","steps":1,"points":[[0.0,"Off"],[1.0,"On"]]},
+{"name":"Trim","steps":0,"points":[[0.0,"-inf dB"],[0.03125,"-66.7 dB"],[0.0625,"-60.9 dB"],[0.125,"-50.6 dB"],[0.1875,"-41.9 dB"],[0.25,"-34.8 dB"],[0.3125,"-29.2 dB"],[0.375,"-25.2 dB"],[0.4375,"-22.5 dB"],[1.0,"0.00 dB"]]},
+{"name":"Output","steps":0,"points":[[0.0,"-40.0 dB"],[0.03125,"-35.7 dB"],[0.625,"-12.0 dB"],[1.0,"3.00 dB"]]},
+{"name":"Dry/Wet","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]}
+]}

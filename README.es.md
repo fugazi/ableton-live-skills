@@ -22,14 +22,15 @@ donde está abierto Live**. El skill está escrito en inglés, pero el agente re
 
 | Área | Ejemplos |
 |---|---|
-| Parámetros en unidades reales | `"Ratio=4:1" "Attack=30 ms" "Thresh=-6 dB"` en dispositivos nativos y plugins |
+| Parámetros en unidades reales | `"Ratio=4:1" "Attack=30 ms" "Thresh=-6 dB"` en cualquier dispositivo: los de Live, los de Max for Live y plugins |
 | Mezclador | Volumen en dB, paneo, envíos, mute y solo, en pistas, retornos y máster |
 | Crear | Pistas, instrumentos, efectos, clips MIDI con notas y Arrangement a partir de clips |
 | Seguridad | Simulación, relectura tras cada cambio, `undo`, `backup`, `diff`, `restore` |
-| Medir plugins (macOS) | Aprende qué muestra un VST3 en cada posición, sin tocar tu set |
+| Aprender dispositivos | Mide qué muestra cada control. Incluye escalas de 55 dispositivos de Live y 43 plugins |
 
 Lo que no puede hacer: oír tu música, dibujar automatización, editar marcadores de warp, crear grupos ni cargar
-dispositivos en retornos o en el máster. Tampoco guarda tu proyecto: eso siempre lo haces tú.
+dispositivos en retornos o en el máster. Los plugins grandes necesitan un paso tuyo: Live oculta sus controles hasta que
+pulsas **Configure** en el dispositivo y haces clic en los que quieras. Tampoco guarda tu proyecto: eso siempre lo haces tú.
 
 ## Requisitos
 
@@ -75,7 +76,7 @@ Con un set abierto, pídele a tu agente:
 | Live 12.4 en macOS, Remote Script 1.7.1 | Lectura, parámetros, deshacer y copias probados en un set real |
 | Scripts de Python en macOS, Linux y Windows | Cubiertos por pruebas automáticas con un Live simulado |
 | Live en Windows, Live 11 | Debería funcionar; sin probar. Se agradecen reportes |
-| Medir plugins VST3 | Solo macOS |
+| Medir dispositivos | A través de Live en cualquier sistema; archivos VST3 sin abrir Live, solo en macOS |
 
 Es una versión 0.x: los comandos aún pueden cambiar. Guarda tu proyecto antes de dejar que un agente trabaje en él.
 

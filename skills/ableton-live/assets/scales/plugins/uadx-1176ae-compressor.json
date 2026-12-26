@@ -1,0 +1,7 @@
+{"device": "UADx 1176AE Compressor", "source": "uaudio_ua_1176ae.vst3", "params": [
+{"points": [[0, "None"], [0.1, "2:1"], [0.2, "4:1"], [0.3, "8:1"], [0.4, "20:1"], [0.5, "2:1+4:1"], [0.6, "4:1+8:1"], [0.7, "8:1+20:1"], [0.8, "2:1+8:1"], [0.9, "4:1+20:1"], [1, "2:1+20:1"]], "units": "", "name": "Ratio", "steps": 10},
+{"points": [[0, "OFF"], [0.333333, "+4"], [0.666667, "+8"], [1, "GR"]], "units": "", "name": "Meter", "steps": 3},
+{"points": [[0, "Off"], [1, "On"]], "units": "", "name": "SC Filter", "steps": 1},
+{"points": [[0, "4 dB"], [0.166667, "8 dB"], [0.333333, "12 dB"], [0.5, "16 dB"], [0.666667, "20 dB"], [0.833333, "24 dB"], [1, "28 dB"]], "units": "", "name": "Headroom", "steps": 6},
+{"points": [[0, "Off"], [1, "On"]], "units": "", "name": "Power", "steps": 1}
+]}

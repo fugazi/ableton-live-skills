@@ -7,7 +7,7 @@ Indices start at 0.
 Read
   live.py status                          script version, tempo, transport
   live.py map [--json]                    tracks, devices, clips, returns and main
-  live.py params TRACK DEVICE             parameter values in real units
+  live.py params TRACK DEVICE [--ranges]  parameter values in real units, and what each accepts
   live.py find TEXT --category CAT        search Live's browser (1.9+)
 
 Change (each one is read back)
@@ -22,14 +22,15 @@ Safety
   live.py backup [FILE]                   save every exposed parameter
   live.py diff FILE                       compare the set with a backup
   live.py restore FILE [--track T]        go back to the backup values
+  live.py learn TRACK DEVICE              measure any device through Live (1.9+, stopped; moves its controls)
   live.py raw COMMAND ['{"json": 1}']     send any Remote Script command
 
 TRACK and DEVICE take an index or a name (a unique part is enough). Use a return's
 name for returns and "main" for the main track.
-"set" takes real values ("Threshold=-6 dB") when a measured scale exists or, with
-script 1.9+, the text Live shows. --raw takes Live's internal values (usually 0 to 1).
+"set" takes real values ("Threshold=-6 dB"): with script 1.9+, for any device; with
+older ones, when a measured scale exists. --raw takes Live's internal values (usually 0 to 1).
 """
-import argparse, json, os, re, socket, sys, time
+import argparse, json, os, re, select, socket, sys, time
 from pathlib import Path
 
 HOST, PORT = "127.0.0.1", int(os.environ.get("ABLETON_LIVE_PORT", 9877))
@@ -41,30 +42,86 @@ class LiveError(Exception):
     pass
 
 
-def call(kind, timeout=15, **params):
+# Live serves commands a few times per second, up to 8 each time, one per connection, and is slow to
+# accept connections. So one connection is kept open, and up to 8 for large batches.
+_links = []
+
+
+def connect():
     try:
-        with socket.create_connection((HOST, PORT), 5) as s:
-            s.settimeout(timeout)
-            s.sendall(json.dumps({"type": kind, "params": params}).encode())
-            buf = b""
-            while True:
-                chunk = s.recv(65536)
-                if not chunk:
-                    raise LiveError(f"Live closed the connection during '{kind}'")
-                buf += chunk
-                try:
-                    r = json.loads(buf.decode())
-                    break
-                except ValueError:
-                    continue
+        link = socket.create_connection((HOST, PORT), 5)
     except ConnectionRefusedError:
         raise LiveError(f"No connection on port {PORT}. Is Live open, with AbletonMCP selected as a "
                         "Control Surface in Settings > Link, Tempo & MIDI?")
     except socket.timeout:
-        raise LiveError(f"Live did not answer '{kind}' within {timeout} s (is a dialog open?)")
+        raise LiveError("Live did not accept the connection (is a dialog open?)")
+    _links.append(link)
+    return link
+
+
+def send(link, kind, params):
+    link.sendall(json.dumps({"type": kind, "params": params}).encode())
+
+
+def receive(link, kind, timeout):
+    link.settimeout(timeout)
+    buf = b""
+    try:
+        while True:
+            chunk = link.recv(65536)
+            if not chunk:
+                raise ConnectionError
+            buf += chunk
+            try:
+                r = json.loads(buf.decode())
+                break
+            except ValueError:
+                continue
+    except (OSError, ConnectionError) as e:        # the reply could arrive late: never reuse this connection
+        _links.remove(link)
+        link.close()
+        if isinstance(e, socket.timeout):
+            raise LiveError(f"Live did not answer '{kind}' within {timeout} s (is a dialog open?)")
+        raise LiveError(f"Live closed the connection during '{kind}'")
     if r.get("status") != "success":
         raise LiveError(r.get("message", "unknown error"))
     return r["result"]
+
+
+def call(kind, timeout=15, **params):
+    link = _links[0] if _links else connect()
+    send(link, kind, params)
+    return receive(link, kind, timeout)
+
+
+def call_many(jobs, timeout=30):
+    """Run many (kind, params) at once, in no particular order. A failed job returns its LiveError."""
+    while len(_links) < min(8, len(jobs)):
+        link = connect()
+        send(link, "get_script_info", {})          # wait until it is served: Live queues few connections
+        receive(link, "get_script_info", timeout)
+    results, waiting, todo = [None] * len(jobs), {}, list(enumerate(jobs))[::-1]
+    for link in _links[:len(jobs)]:
+        i, job = todo.pop()
+        send(link, *job)
+        waiting[link] = i
+    while waiting:
+        ready = select.select(list(waiting), [], [], timeout)[0]
+        if not ready:
+            raise LiveError(f"Live stopped answering after {timeout} s (is a dialog open?)")
+        for link in ready:
+            i = waiting.pop(link)
+            try:
+                results[i] = receive(link, jobs[i][0], timeout)
+            except LiveError as e:
+                results[i] = e
+                if link not in _links:
+                    raise
+            if todo:
+                i, job = todo.pop()
+                send(link, *job)
+                waiting[link] = i
+    return results
 
 
 def snapshot(params=False):
@@ -122,36 +179,51 @@ def locate(track, device):
     return t, pick(t.get("devices", []), device, "device")
 
 
-def read_params(kind, track, device, display=False):
-    """Device parameters. display=True adds the text Live shows (1.9+)."""
-    if kind == "track" and not (display and has("get_device_chain")):
+def read_params(kind, track, device):
+    """Device parameters. With 1.9+, each one has the text Live shows and the ids to write it."""
+    if not has("get_device_chain"):
+        if kind != "track":
+            need("get_device_chain", "Editing returns or main")
         return call("get_device_parameters", track_index=track, device_index=device)["device"]["parameters"]
-    need("get_device_chain", "Editing returns or main")
     chain = call("get_device_chain", track_type=kind, track_index=track)
-    d = next((d for d in chain["devices"] if d["device_path"] == [device]), None)
-    if d is None or d.get("parameters_truncated"):
-        if kind == "track":
-            return read_params(kind, track, device)
-        raise LiveError("The device has too many parameters to read in full")
+    d = next((d for d in chain["devices"] if d.get("device_path") == [device]), None)
+    if d is None:
+        raise LiveError("Live did not return the parameters of this device")
     ids = dict(track_type=kind, track_index=track, target_id=chain["target_id"],
                device_path=d["device_path"], device_id=d["target_id"])
-    return [dict(p, index=p["parameter_index"], ids=dict(ids, parameter_index=p["parameter_index"],
-                                                         parameter_id=p["parameter_id"])) for p in d["parameters"]]
+    params = [dict(p, index=p["parameter_index"], ids=dict(ids, parameter_index=p["parameter_index"],
+                                                           parameter_id=p["parameter_id"])) for p in d["parameters"]]
+    if d.get("parameters_truncated") and kind == "track":     # Live's text covers the first 128
+        full = call("get_device_parameters", track_index=track, device_index=device)["device"]["parameters"]
+        params += full[len(params):]
+    return params
 
 
 # ── Scales ────────────────────────────────────────────────────────────────
-def load_scale(name):
+def slug(name):
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def load_scale(name, class_name=None):
+    """By device name or, for Live's own devices under another name (a preset, a rename), by class."""
     for folder in SCALES:
-        for f in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        for f in sorted(folder.rglob(slug(name) + ".json")):
             s = json.loads(f.read_text(encoding="utf-8"))
             if s["device"].lower() == name.lower():
                 return s
+    if class_name:
+        for folder in SCALES:
+            for f in sorted(folder.rglob("*.json")):
+                s = json.loads(f.read_text(encoding="utf-8"))
+                if s.get("class") == class_name:
+                    return s
     return None
 
 
 def quantity(text):
     """'1.2 kHz' -> (1200, 'hz'); '0.3 s' -> (300, 'ms'); '-3 dB' -> (-3, 'db')."""
-    m = re.fullmatch(r"\s*([+-]?\d+(?:[.,]\d+)?)\s*([a-zA-Z%:]*\d*)\s*(?:IPS)?\s*", str(text))
+    m = re.fullmatch(r"\s*([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+))\s*([a-zA-Z%:°]*\d*)\s*(?:IPS)?\s*",
+                     re.sub(r"\s*:\s*", ":", str(text)))
     if not m:
         return None
     v, u = float(m.group(1).replace(",", ".")), m.group(2).lower()
@@ -162,6 +234,22 @@ def quantity(text):
     if u == "s":
         return v * 1000, "ms"
     return v, u
+
+
+def grain(shown):
+    """The smallest step the text can show: 0.1 for '3.2 dB', 10 for '1.25 kHz'."""
+    decimals = re.search(r"[.,](\d+)", shown)
+    step = 10 ** -len(decimals.group(1) if decimals else "")
+    return step * 1000 if re.search(r"\d\s*(k|s\b)", shown, re.I) else step
+
+
+def close(ask, shown, loose=False):
+    """Whether Live shows what was asked, within what the display can tell (or 2 % if loose)."""
+    a, b = quantity(ask), quantity(shown)
+    if not a or not b:
+        return str(ask).strip().lower() == str(shown).strip().lower()
+    margin = 0.02 * max(abs(a[0]), 1) if loose else max(0.51 * grain(shown), 0.002 * abs(a[0]))
+    return a[1] in ("", b[1]) and abs(a[0] - b[0]) <= margin
 
 
 def to_raw(entry, text):
@@ -204,8 +292,36 @@ def to_display(entry, raw):
     return f"≈{label}"
 
 
+def internal_only(p):
+    """Some plugins (often AU versions) give Live no text, so it shows the internal value: 0.05 instead of 5 %."""
+    q = quantity(p.get("display", ""))
+    return bool(q) and not q[1] and p["max"] == 1 and p["min"] == 0 and abs(q[0] - p["value"]) <= 0.0051
+
+
+def scale_decides(scale, p):
+    """Live's text has the last word, unless there is none and the plugin itself was measured."""
+    return "display" not in p or "class" not in scale and internal_only(p)
+
+
+def spot(params, index, name):
+    """A parameter by index and name. Some devices insert controls when a switch is on (Osc On in Sampler)."""
+    here = next((p for p in params if p["index"] == index), None)
+    if here and here["name"] == name:
+        return here
+    same = [p for p in params if p["name"] == name]
+    return same[0] if len(same) == 1 else None
+
+
+def describe(entry):
+    labels = [label for _, label in entry["points"]]
+    listed = entry["steps"] or not any(map(quantity, labels))
+    return ", ".join(dict.fromkeys(labels)) if listed else f"{labels[0]} … {labels[-1]}"
+
+
 def scale_entry(scale, name):
-    return next((p for p in scale["params"] if p["name"].lower() == name.lower()), None) if scale else None
+    """The scale of a parameter. None if two share the name but not the values (Width in Corpus)."""
+    found = [p for p in scale["params"] if p["name"].lower() == name.lower()] if scale else []
+    return found[0] if found and all(p["points"] == found[0]["points"] for p in found) else None
 
 
 # ── Commands ────────────────────────────────────────────────────────────────
@@ -237,61 +353,117 @@ def cmd_map(a):
 
 def cmd_params(a):
     t, d = locate(a.track, a.device)
-    scale = load_scale(a.scale or d["name"])
-    params = read_params(t["type"], t["index"], d["index"], display=not scale)
-    note = "" if scale else "  (as shown by Live)" if "display" in params[0] else "  (no scale: internal values)"
+    scale = load_scale(a.scale or d["name"], d.get("class_name"))
+    params = read_params(t["type"], t["index"], d["index"])
+    note = "" if scale or "display" in params[0] else "  (no scale: internal values)"
     print(f"{t['index']} {t['name']} › {d['index']} {d['name']}{note}")
     for p in params:
         e = scale_entry(scale, p["name"])
-        text = to_display(e, p["value"]) if e else p.get("display") or f"[{p['min']:g}..{p['max']:g}]"
-        print(f"  {p['index']:>3} {p['name']:<24} {p['value']:.4f}  {text}")
+        text = to_display(e, p["value"]) if e and scale_decides(scale, p) else p.get("display") or f"[{p['min']:g}..{p['max']:g}]"
+        ranges = f"   [{describe(e)}]" if a.ranges and e else ""
+        print(f"  {p['index']:>3} {p['name']:<24} {p['value']:.4f}  {text.strip()}{ranges}")
 
 
-def write_display(c):
-    """Write the text Live would show.
-
-    Live rejects some valid texts: controls that round on screen ("45 %", "2 kHz") and
-    whole-step ones (octaves). For those, search by writing and reading, a short audible sweep.
-    """
-    text, ids = c["ask"].replace(",", "."), c["ids"]
-    try:
-        return call("set_device_parameter_value", display_value=text, **ids)
-    except LiveError as e:
-        reason = str(e)
-    want = quantity(text)
-    if want and "mismatch" in reason and want[0] == int(want[0]) and c["min"] <= want[0] <= c["max"]:
-        return call("set_device_parameter_value", value=want[0], **ids)
-    if not want or "without ambiguity" not in reason:
-        raise LiveError(f"Live rejects '{c['ask']}' for {c['name']}: {reason}")
-    lo, hi, best = c["min"], c["max"], None
-    for _ in range(14):
-        mid = (lo + hi) / 2
-        got = quantity(call("set_device_parameter_value", value=mid, **ids).get("display", ""))
-        if not got or got[1] != want[1]:
-            break
-        if best is None or abs(got[0] - want[0]) < best[0]:
-            best = (abs(got[0] - want[0]), mid)
-        if best[0] < 1e-9:
+def write_text(c):
+    """Write a value given as text, and leave the control showing it."""
+    ids, old = c["ids"], quantity(c["old_text"])
+    known = [(c["old"], old)] if old else []
+    if c["guess"] is not None:
+        shown = call("set_device_parameter_value", value=c["guess"], **ids)["display"]
+        if close(c["ask"], shown):
             return
-        lo, hi = (mid, hi) if got[0] < want[0] else (lo, mid)
-    call("set_device_parameter_value", value=best[1] if best else c["old"], **ids)
+        known.append((c["guess"], quantity(shown)))
+    else:
+        try:
+            call("set_device_parameter_value", display_value=c["ask"].replace(",", "."), **ids)
+            return
+        except LiveError as e:
+            reason = str(e)
+        if not quantity(c["ask"]) or "outside" in reason or "disabled" in reason:
+            raise LiveError(f"Live rejects '{c['ask']}' for {c['name']}: {reason}")
+    if close(c["ask"], c["old_text"]):             # it was already there
+        call("set_device_parameter_value", value=c["old"], **ids)
+        return
+    # Live cannot convert controls that round on screen ("45 %") or move in whole steps (octaves).
+    seek(c, known)
+
+
+def seek(c, known):
+    """Find the value that shows the text, by writing and reading. Audible, but starts near and avoids the ends."""
+    want, unit = quantity(c["ask"])
+    lo, hi = c["min"], c["max"]
+    known = sorted({x: q[0] for x, q in known if q and unit in ("", q[1])}.items())
+    best = None
+    for step in range(16):
+        pair = next(((a, b) for a, b in zip(known, known[1:]) if min(a[1], b[1]) <= want <= max(a[1], b[1])
+                     and a[1] != b[1]), None)
+        if pair:
+            (x0, a), (x1, b) = pair
+            x = x0 + (x1 - x0) * (want - a) / (b - a) if step % 2 else (x0 + x1) / 2
+        elif len(known) < 2:
+            x = (lo + hi) / 2 if not known else (known[0][0] + (hi if hi - known[0][0] > known[0][0] - lo else lo)) / 2
+        else:
+            rising = known[-1][1] >= known[0][1]
+            edge, end = (known[-1][0], hi) if (want > known[-1][1]) == rising else (known[0][0], lo)
+            x = end if step > 4 else (edge + end) / 2
+        if any(abs(x - k) < 1e-7 for k, _ in known):
+            break
+        try:
+            shown = call("set_device_parameter_value", value=x, **c["ids"])["display"]
+        except LiveError as e:
+            if "integer" not in str(e):
+                raise
+            x = float(round(x))
+            shown = call("set_device_parameter_value", value=x, **c["ids"])["display"]
+        got = quantity(shown)
+        if not got or unit not in ("", got[1]):
+            break
+        if close(c["ask"], shown):
+            return
+        known = sorted(dict(known + [(x, got[0])]).items())
+        best = min(best or (abs(got[0] - want), x), (abs(got[0] - want), x))
+    call("set_device_parameter_value", value=best[1] if best else c["old"], **c["ids"])
 
 
 def write(changes, nudge=False):
     """Write, then read back. Returns the failures; the write's own answer is not trusted."""
     place = lambda c: (c.get("type", "track"), c["track"], c["device"])
-    guarded = {}
+    label = lambda c: c["name"].split(" › ")[-1]
+    seen = {}
+
+    def find(c, fresh=False):
+        if fresh or place(c) not in seen:
+            seen[place(c)] = read_params(*place(c))
+        return spot(seen[place(c)], c["index"], label(c))
+
     def put(c, value):
-        if place(c)[0] == "track":
-            return call("set_device_parameter", track_index=c["track"], device_index=c["device"],
-                        parameter_index=c["index"], value=value)
-        if place(c) not in guarded:
-            guarded[place(c)] = {p["index"]: p["ids"] for p in read_params(*place(c), display=True)}
-        return call("set_device_parameter_value", value=value, **guarded[place(c)][c["index"]])
+        """Write to this very control: with 1.9+, Live refuses if another one took its position."""
+        for fresh in (False, True):
+            p = find(c, fresh)
+            if p is None:
+                continue
+            plain = dict(track_index=c["track"], device_index=c["device"], parameter_index=p["index"], value=value)
+            if "ids" not in p:
+                return call("set_device_parameter", **plain)
+            try:
+                return call("set_device_parameter_value", value=value, **p["ids"])
+            except LiveError as e:
+                if "mismatch" in str(e) and place(c)[0] == "track":     # the plugin rounds the value
+                    return call("set_device_parameter", **plain)
+                if fresh:
+                    c["why"] = str(e)
+
+    def put_text(c):
+        try:
+            write_text(c)
+        except LiveError as e:
+            p = find(c, True)
+            if p is None or p["ids"] == c["ids"]:
+                raise
+            c["ids"] = p["ids"]                    # an earlier write of this call moved it
+            write_text(c)
+
     for c in changes:
-        if c.get("ask"):
-            write_display(c)
-            continue
         if nudge:
             span = c["max"] - c["min"]
             step = -0.02 * span if c["new"] - 0.02 * span >= c["min"] else 0.02 * span
@@ -299,22 +471,24 @@ def write(changes, nudge=False):
                 step = (span / c["steps"]) * (-1 if c["new"] > c["min"] else 1)
             put(c, c["new"] + step)
             time.sleep(0.12)
-        put(c, c["new"])
+        put_text(c) if c.get("ask") else put(c, c["new"])
         if nudge:
             time.sleep(0.08)
-    now, failed = {}, []
-    for key in {place(c) for c in changes}:
-        for p in read_params(*key, display=any(c.get("ask") for c in changes)):
-            now[key + (p["index"],)] = p
+    off = lambda c, p: p is None or abs(p["value"] - c["new"]) > 0.002 * max(1, c["max"] - c["min"])
+    seen.clear()
+    late = [c for c in changes if not c.get("ask") and off(c, find(c))]
+    for c in late:                                 # controls that appeared, or moved, after a later write
+        put(c, c["new"])
+    if late:
+        seen.clear()
+    failed = []
     for c in changes:
-        p = now[place(c) + (c["index"],)]
-        if c.get("ask"):
-            c["new"], c["new_text"] = p["value"], p["display"]
-            want, got = quantity(c["ask"]), quantity(p["display"])
-            near = want and got and want[1] == got[1] and abs(want[0] - got[0]) <= 0.02 * max(abs(want[0]), 1)
-            if not near and c["ask"].strip().lower() != p["display"].strip().lower():
+        p = find(c)
+        if c.get("ask") and p:
+            c["new"], c["new_text"] = p["value"], p["display"].strip()
+            if not close(c["ask"], p["display"], loose=True):
                 failed.append(c)
-        elif abs(p["value"] - c["new"]) > 0.002 * max(1, c["max"] - c["min"]):
+        elif off(c, p):
             failed.append(c)
     return failed
 
@@ -322,7 +496,9 @@ def write(changes, nudge=False):
 def save_undo(changes):
     folder = HOME / "undo"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{time.time_ns()}.json").write_text(json.dumps(changes, ensure_ascii=False), encoding="utf-8")
+    file = folder / f"{time.time_ns()}.json"
+    file.write_text(json.dumps(changes, ensure_ascii=False), encoding="utf-8")
+    return file
 
 
 def report(changes, failed):
@@ -334,20 +510,17 @@ def report(changes, failed):
 
 def cmd_set(a):
     t, d = locate(a.track, a.device)
-    scale = None if a.raw else load_scale(a.scale or d["name"])
-    live_text = not a.raw and not scale and has("set_device_parameter_value")
-    if not a.raw and not scale and not live_text:
+    scale = None if a.raw else load_scale(a.scale or d["name"], d.get("class_name"))
+    if not a.raw and not scale and not has("set_device_parameter_value"):
         raise LiveError(f"No scale for '{d['name']}'. Measure it with plugin_scale.py (VST3) or use --raw.")
-    params = read_params(t["type"], t["index"], d["index"], display=live_text)
-    if live_text and "display" not in params[0]:
-        raise LiveError("Live gives no display text for this device; use --raw")
+    params = read_params(t["type"], t["index"], d["index"])
     changes = []
     for item in a.values:
         name, sep, val = item.partition("=")
         if not sep:
             raise LiveError(f"Missing '=' in '{item}'")
         p = pick(params, name.strip(), "parameter")
-        e = scale_entry(scale, p["name"])
+        e, extra = scale_entry(scale, p["name"]), {}
         if a.raw:
             try:
                 new = float(val)
@@ -355,14 +528,20 @@ def cmd_set(a):
                 raise LiveError(f"--raw needs a number, not '{val}'")
             if not p["min"] <= new <= p["max"]:
                 raise LiveError(f"{p['name']} accepts {p['min']:g} to {p['max']:g}")
-        elif live_text:
-            new = p["value"]
+        elif "display" in p and not (e and scale_decides(scale, p)):
+            if internal_only(p) and quantity(val) and quantity(val)[1]:
+                raise LiveError(f"The plugin gives Live no units for '{p['name']}' (it shows {p['display'].strip()}). Load its "
+                                "VST3 version, measure it with plugin_scale.py, or use --raw")
+            # A scale is trusted only if it agrees with Live now: a mode switch can change a control's unit.
+            guess = to_raw(e, val) if e and close(to_display(e, p["value"]), p["display"], loose=True) else None
+            new = p["value"] if guess is None else guess
+            extra = dict(ask=val.strip(), ids=p["ids"], guess=guess)
         elif e:
             new = to_raw(e, val)
         else:
-            raise LiveError(f"The scale has no '{p['name']}'; use --raw in a separate call")
-        show = (lambda v, e=e: to_display(e, v)) if e else (lambda v, p=p: p.get("display") or f"{v:.4f}")
-        extra = dict(ask=val.strip(), ids=p["ids"]) if live_text else {}
+            raise LiveError(f"There is no text for '{p['name']}'; use --raw in a separate call")
+        show = lambda v, e=e, p=p: (
+            to_display(e, v) if e and scale_decides(scale, p) else p.get("display") or f"{v:.4f}").strip()
         changes.append(dict(extra, type=t["type"], track=t["index"], device=d["index"], index=p["index"], name=p["name"],
                             track_name=t["name"], device_name=d["name"], old=p["value"], new=new,
                             min=p["min"], max=p["max"], steps=e["steps"] if e else 0,
@@ -371,7 +550,7 @@ def cmd_set(a):
     if a.dry_run:
         for c in changes:
             print(f"  · {c['name']}: {c['old_text']} → {c['new_text']}"
-                  + ("  [converted by Live on write]" if c.get("ask") else f"  [internal {c['new']:.4f}]"))
+                  + ("  [converted by Live on write]" if c.get("ask") and c["guess"] is None else f"  [internal {c['new']:.4f}]"))
         return
     save_undo(changes)
     report(changes, write(changes, a.nudge))
@@ -519,8 +698,17 @@ def cmd_undo(a):
 
 
 def flat(s):
-    return {(t["type"], t["index"], t["name"], d["index"], d["name"], p["index"], p["name"]): p
-            for t in all_tracks(s) for d in t.get("devices", []) for p in d.get("parameters", [])}
+    """Every parameter, by name and, for repeated names, by order: positions can change (see spot)."""
+    out = {}
+    for t in all_tracks(s):
+        for d in t.get("devices", []):
+            for p in d.get("parameters", []):
+                key = (t["type"], t["index"], t["name"], d["index"], d["name"])
+                nth = 0
+                while key + (nth, p["name"]) in out:
+                    nth += 1
+                out[key + (nth, p["name"])] = p
+    return out
 
 
 def cmd_backup(a):
@@ -544,8 +732,10 @@ def differences(path, only=None):
 
 def cmd_diff(a):
     diff, missing = differences(a.file, a.track)
+    classes = {(t["type"], t["index"], t["name"], d["index"], d["name"]): d.get("class_name")
+               for t in all_tracks() for d in t.get("devices", [])} if diff else {}
     for k, o, n in diff:
-        e = scale_entry(load_scale(k[4]), k[6])
+        e = scale_entry(load_scale(k[4], classes.get(k[:3] + k[3:5])), k[6])
         f = (lambda v: to_display(e, v)) if e else (lambda v: f"{v:.4f}")
         print(f"  {k[2]} › {k[4]} › {k[6]}: {f(o['value'])} → {f(n['value'])}")
     print(f"{len(diff)} changes" + (f"; {len(missing)} parameters in the backup no longer exist" if missing else ""))
@@ -553,7 +743,7 @@ def cmd_diff(a):
 
 def cmd_restore(a):
     diff, missing = differences(a.file, a.track)
-    changes = [dict(type=k[0], track=k[1], track_name=k[2], device=k[3], device_name=k[4], index=k[5], name=f"{k[4]} › {k[6]}",
+    changes = [dict(type=k[0], track=k[1], track_name=k[2], device=k[3], device_name=k[4], index=n["index"], name=f"{k[4]} › {k[6]}",
                     old=n["value"], new=o["value"], min=n["min"], max=n["max"],
                     old_text=f"{n['value']:.4f}", new_text=f"{o['value']:.4f}") for k, o, n in diff]
     if a.dry_run or not changes:
@@ -561,6 +751,8 @@ def cmd_restore(a):
         return
     save_undo(changes)
     report(changes, write(changes))
+    if missing and len(differences(a.file, a.track)[1]) < len(missing):
+        cmd_restore(a)                             # a switch brought controls back: restore those too
 
 
 # ── Building ───────────────────────────────────────────────────────────────
@@ -614,6 +806,10 @@ def cmd_load(a):
             hits = source(category)
             seen += [x for x in hits if wanted in x["name"].lower() and x not in seen]
             exact = [x for x in hits if x["name"].lower() == wanted]
+            for kind in ("#VST3:", "#VST:", "#AU"):  # several formats: VST3 is the one that shows real units
+                same = [x for x in exact if kind in x["uri"]]
+                if len(exact) > 1 and len(same) == 1:
+                    exact = same
             if len(exact) == 1:
                 uri = exact[0]["uri"]
                 break
@@ -625,7 +821,8 @@ def cmd_load(a):
     after = [d["name"] for d in find_track(t["index"])["devices"]]
     if after == before:
         raise LiveError("Live reports the load, but the device chain did not change")
-    print(f"  ✓ {t['name']}: {' › '.join(after)}")
+    kind = re.match(r"query:Plugins#(\w+):", uri)
+    print(f"  ✓ {t['name']}: {' › '.join(after)}" + (f"  ({kind.group(1)})" if kind else ""))
 
 
 def cmd_clip(a):
@@ -661,6 +858,177 @@ def cmd_clip(a):
     print(f"  ✓ {t['name']}, slot {a.slot}: {length:g} beats, {len(got)} notes")
 
 
+# ── Learning ───────────────────────────────────────────────────────────────
+def bend(start, middle, end, share=0.01):
+    """How far the middle point is from the straight line, as a share of what is tolerable (above 1: too far)."""
+    (x0, a), (x1, b), (x2, c) = start, middle, end
+    qa, qb, qc = quantity(a), quantity(b), quantity(c)
+    if a == b == c:
+        return 0
+    if not (qa and qb and qc and qa[1] == qb[1] == qc[1]):
+        return 99
+    line = qa[0] + (qc[0] - qa[0]) * (x1 - x0) / (x2 - x0)
+    return abs(line - qb[0]) / max(max(map(grain, (a, b, c))), share * abs(qb[0]))
+
+
+def curve_gaps(points):
+    """Where to measure next: around each point that is off the line between its neighbors."""
+    return {x for a, b, c in zip(points, points[1:], points[2:]) if bend(a, b, c, 0.04) > 1
+            for x in ((a[0] + b[0]) / 2, (b[0] + c[0]) / 2)}
+
+
+def simplify(points):
+    """Drop the points that a straight line between the ones kept already gives."""
+    if len(points) < 3:
+        return points
+    worst = max(range(1, len(points) - 1), key=lambda i: bend(points[0], points[i], points[-1]))
+    if bend(points[0], points[worst], points[-1]) <= 0.6:
+        return [points[0], points[-1]]
+    return simplify(points[:worst + 1])[:-1] + simplify(points[worst:])
+
+
+def cmd_learn(a):
+    need("set_device_parameter_value", "Measuring through Live")
+    if call("get_session_info")["is_playing"]:
+        raise LiveError("Stop playback first: measuring moves every control of the device")
+    t, d = locate(a.track, a.device)
+    if t["type"] != "track":
+        raise LiveError("Measure the device on a regular track; the scale also works on returns and main")
+    where = (t["type"], t["index"], d["index"])
+    kinds = call("get_device_parameters", track_index=t["index"], device_index=d["index"])["device"]
+    params = [dict(p, quantized=k["is_quantized"]) for p, k in zip(read_params(*where), kinds["parameters"])
+              if "ids" in p and p["name"] != "Device On"]
+    if not params:
+        raise LiveError("Live exposes no parameters for this device")
+    back = [dict(type=t["type"], track=t["index"], track_name=t["name"], device=d["index"], device_name=d["name"],
+                 index=p["index"], name=p["name"], min=p["min"], max=p["max"], old=p["value"], new=p["value"],
+                 old_text=p["display"], new_text=p["display"]) for p in params]
+    undo = save_undo(back)                         # if this is interrupted, `undo` puts everything back
+    pts, stuck = {p["index"]: {} for p in params}, set()
+
+    def write_and_read(jobs):
+        """The read travels with the writes, which is twice as fast, and is repeated if it overtook one."""
+        *_, chain = call_many([("set_device_parameter", dict(track_index=t["index"], device_index=d["index"],
+                                                             parameter_index=p["index"], value=x)) for p, x in jobs]
+                              + [("get_device_chain", dict(track_type="track", track_index=t["index"]))])
+        if isinstance(chain, LiveError):
+            raise chain
+        rows = next(x for x in chain["devices"] if x["device_path"] == [d["index"]])["parameters"]
+        now = {p["parameter_index"]: p for p in rows}
+        return now if all(took(now, p, x) for p, x in jobs) else {p["index"]: p for p in read_params(*where)}
+
+    def took(now, p, x):
+        got = now.get(p["index"])
+        return bool(got) and got["name"] == p["name"] and abs(got["value"] - x) <= 1e-4 * max(1, p["max"] - p["min"])
+
+    def moved(now):
+        """Whether a switch added or removed controls, so positions no longer mean the same."""
+        return any(p["index"] not in now or now[p["index"]]["name"] != p["name"] for p in params)
+
+    def put_safely(p, x):
+        """One control, checking its identity. Slower, for switches and for devices that changed shape."""
+        for _ in range(2):
+            here = spot(read_params(*where), p["index"], p["name"])
+            if here and "ids" in here:
+                try:
+                    return call("set_device_parameter_value", value=x, **here["ids"])
+                except LiveError:
+                    continue
+
+    def probe(wanted):
+        """Move every control one step, read all the texts at once, and repeat."""
+        queues = [[(p, x) for x in sorted(xs)] for p, xs in wanted if xs]
+        for n in range(max(map(len, queues), default=0)):
+            jobs = [q[n] for q in queues if n < len(q)]
+            now = write_and_read(jobs)
+            for p, x in jobs:
+                if took(now, p, x):
+                    pts[p["index"]][now[p["index"]]["value"]] = now[p["index"]]["display"].strip()
+                else:                              # another control moved it
+                    stuck.add(p["index"])
+
+    def probe_alone(wanted):
+        for p, xs in wanted:
+            for x in sorted(xs):
+                got = put_safely(p, x)
+                if got and abs(got["value"] - x) <= 1e-4 * max(1, p["max"] - p["min"]):
+                    pts[p["index"]][got["value"]] = got["display"].strip()
+            put_safely(p, p["value"])
+
+    def restore():
+        calm = 0
+        for _ in range(30):                        # some controls move others, at times a moment later
+            now = {p["index"]: p for p in read_params(*where)}
+            if moved(now):
+                for p in params:
+                    here = spot(list(now.values()), p["index"], p["name"])
+                    if p["quantized"] and here and here["value"] != p["value"]:
+                        put_safely(p, p["value"])
+                continue
+            off = [p for p in params if abs(now[p["index"]]["value"] - p["value"]) > 1e-4]
+            calm = 0 if off else calm + 1
+            if calm == 2:
+                return
+            write_and_read([(p, p["value"]) for p in off]) if off else time.sleep(0.4)
+        raise LiveError("Not every control returned to its value. Run 'undo' to restore them")
+
+    grid = lambda p, n: {p["min"] + (p["max"] - p["min"]) * i / n for i in range(n + 1)}
+    smooth = [p for p in params if not p["quantized"]]
+    choices = [(p, {float(x) for x in range(int(p["min"]), int(p["max"]) + 1)}) for p in params
+               if p["quantized"] and p["max"] - p["min"] <= 200]
+    whole = lambda p: 1 < p["max"] - p["min"] <= 200 and (p["max"] - p["min"]) % 1 == 0
+    named = set()                                  # whole positions only, such as 1/4 and 1/8: each one counts
+    try:
+        probe([(p, grid(p, 8)) for p in smooth])
+        for p in smooth:
+            seen = pts[p["index"]]
+            if whole(p) and (all(x % 1 == 0 for x in seen) or any("/" in text for text in seen.values())):
+                named.add(p["index"])
+                pts[p["index"]] = {}
+        every = lambda p: {p["min"] + n for n in range(int(p["max"] - p["min"]) + 1)}
+        listed_ones = [p for p in smooth if p["index"] in named]
+        probe([(p, {float(round(x)) for x in grid(p, 8)} | {p["min"] + 1}) for p in listed_ones])
+        probe([(p, every(p)) for p in listed_ones if len(simplify(sorted(pts[p["index"]].items()))) > 2])
+        for _ in range(2):
+            probe([(p, curve_gaps(sorted(pts[p["index"]].items()))) for p in smooth if p["index"] not in named])
+        restore()                                  # selectors go apart: they can change the unit of other controls
+        probe_alone(choices)
+        restore()
+        probe_alone([(p, grid(p, 8)) for p in smooth if p["index"] in stuck])
+    finally:
+        restore()
+    undo.unlink()
+    plugin = bool(re.match("Plugin|AuPlugin", d.get("class_name") or ""))
+    rows, flat_ones, unitless = [], [], []
+    for p in params:
+        points = sorted(pts[p["index"]].items())
+        if len({label for _, label in points}) < 2:
+            flat_ones.append(p["name"])
+            continue
+        if plugin and all(internal_only(dict(p, value=x, display=label)) for x, label in points):
+            unitless.append(p["name"])
+            continue
+        listed = p["quantized"] or p["index"] in named and len(simplify(points)) > 2
+        points = points if listed else simplify(points)
+        rows.append(dict(name=p["name"], steps=len(points) - 1 if listed else 0,
+                         points=[[round(x, 5), label] for x, label in points]))
+    if not rows:
+        raise LiveError("This plugin gives Live no units. Load its VST3 version, measure it with plugin_scale.py, or use --raw")
+    folder = Path(a.output).expanduser() if a.output else HOME / "scales"
+    folder.mkdir(parents=True, exist_ok=True)
+    head = dict(device=a.name or d["name"], source="learned through Live")
+    if d.get("class_name") and not re.match("Plugin|AuPlugin|Mx", d["class_name"]):
+        head["class"] = d["class_name"]
+    out = folder / (slug(head["device"]) + ".json")
+    out.write_text(json.dumps(head, ensure_ascii=False)[:-1] + ', "params": [\n' + ",\n".join(
+        json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in rows) + "\n]}\n", encoding="utf-8")
+    print(f"{head['device']}: {len(rows)} parameters → {out}")
+    if flat_ones:
+        print("Always show the same text: " + ", ".join(flat_ones))
+    if unitless:
+        print("Without units in Live: " + ", ".join(unitless))
+
+
 def cmd_raw(a):
     print(json.dumps(call(a.command, 60, **json.loads(a.params)), ensure_ascii=False, indent=1))
 
@@ -674,7 +1042,11 @@ def main():
     sub.add_parser("status").set_defaults(f=cmd_status)
     p = sub.add_parser("map"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_map)
     p = sub.add_parser("params"); p.add_argument("track"); p.add_argument("device")
-    p.add_argument("--scale", help="scale name, if the device was renamed"); p.set_defaults(f=cmd_params)
+    p.add_argument("--scale", help="scale name, if the device was renamed"); p.add_argument("--ranges", action="store_true", help="also show what each parameter accepts")
+    p.set_defaults(f=cmd_params)
+    p = sub.add_parser("learn"); p.add_argument("track"); p.add_argument("device")
+    p.add_argument("--name", help="original device name, if it was renamed or loaded from a preset")
+    p.add_argument("-o", "--output", help="output folder"); p.set_defaults(f=cmd_learn)
     p = sub.add_parser("set"); p.add_argument("track"); p.add_argument("device"); p.add_argument("values", nargs="+")
     p.add_argument("--raw", action="store_true"); p.add_argument("--scale")
     p.add_argument("--dry-run", action="store_true")

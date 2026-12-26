@@ -1,0 +1,8 @@
+{"device": "Random", "source": "learned through Live", "class": "MidiRandom", "params": [
+{"name":"Chance","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]},
+{"name":"Choices","steps":0,"points":[[1.0,"1"],[24.0,"24"]]},
+{"name":"Interval","steps":0,"points":[[1.0,"1"],[24.0,"24"]]},
+{"name":"Sign","steps":2,"points":[[0.0,"Add"],[1.0,"Sub"],[2.0,"Bi"]]},
+{"name":"Mode","steps":1,"points":[[0.0,"Rnd"],[1.0,"Alt"]]},
+{"name":"Use Current Scale","steps":1,"points":[[0.0,"Off"],[1.0,"On"]]}
+]}

@@ -1,0 +1,5 @@
+{"device": "UADx Pultec HLF-3C EQ", "source": "uaudio_pultec_hlf-3c.vst3", "params": [
+{"points": [[0, "Off"], [0.1, "50 CPS"], [0.2, "80 CPS"], [0.3, "100 CPS"], [0.4, "150 CPS"], [0.5, "250 CPS"], [0.6, "500 CPS"], [0.7, "750 CPS"], [0.8, "1000 CPS"], [0.9, "1500 CPS"], [1, "2000 CPS"]], "units": "", "name": "Low Cut", "steps": 10},
+{"points": [[0, "1.5 KCS"], [0.1, "2 KCS"], [0.2, "3 KCS"], [0.3, "4 KCS"], [0.4, "5 KCS"], [0.5, "6 KCS"], [0.6, "8 KCS"], [0.7, "10 KCS"], [0.8, "12 KCS"], [0.9, "15 KCS"], [1, "Off"]], "units": "", "name": "High Cut", "steps": 10},
+{"points": [[0, "Out"], [1, "In"]], "units": "", "name": "Enable", "steps": 1}
+]}

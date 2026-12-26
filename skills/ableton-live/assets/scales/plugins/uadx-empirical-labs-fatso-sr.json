@@ -1,0 +1,17 @@
+{"device": "UADx Empirical Labs FATSO Sr", "source": "uaudio_empirical_labs_fatso_sr.vst3", "params": [
+{"points": [[0, "Off"], [0.142857, "BUSS"], [0.285714, "G Purpose"], [0.428571, "Tracking"], [0.571429, "SPANK"], [0.714286, "BUSS+SPK"], [0.857143, "GP+SPK"], [1, "Trkng+SPK"]], "units": "", "name": "Ch1Comp", "steps": 7},
+{"points": [[0, "0"], [0.142857, "1"], [0.285714, "2"], [0.428571, "3"], [0.571429, "4"], [0.714286, "5"], [0.857143, "6"], [1, "7"]], "units": "", "name": "Ch1Warmth", "steps": 7},
+{"points": [[0, "ENABLE"], [0.5, "TRANNY"], [1, "BYPASS"]], "units": "", "name": "Ch1Bypass", "steps": 2},
+{"points": [[0, "60 Hz"], [0.25, "120 Hz"], [0.5, "240 Hz"], [0.75, "480 Hz"], [1, "Off"]], "units": "", "name": "Ch1Filter", "steps": 4},
+{"points": [[0, "0.9 ms"], [0.25, "10 ms"], [0.5, "30 ms"], [0.75, "60 ms"], [1, "Default"]], "units": "", "name": "Ch1Attack", "steps": 4},
+{"points": [[0, "0.05 sec"], [0.25, "0.1 sec"], [0.5, "0.2 sec"], [0.75, "0.5 sec"], [1, "Default"]], "units": "", "name": "Ch1Release", "steps": 4},
+{"points": [[0, "Off"], [0.142857, "BUSS"], [0.285714, "G Purpose"], [0.428571, "Tracking"], [0.571429, "SPANK"], [0.714286, "BUSS+SPK"], [0.857143, "GP+SPK"], [1, "Trkng+SPK"]], "units": "", "name": "Ch2Comp", "steps": 7},
+{"points": [[0, "0"], [0.142857, "1"], [0.285714, "2"], [0.428571, "3"], [0.571429, "4"], [0.714286, "5"], [0.857143, "6"], [1, "7"]], "units": "", "name": "Ch2Warmth", "steps": 7},
+{"points": [[0, "ENABLE"], [0.5, "TRANNY"], [1, "BYPASS"]], "units": "", "name": "Ch2Bypass", "steps": 2},
+{"points": [[0, "60 Hz"], [0.25, "120 Hz"], [0.5, "240 Hz"], [0.75, "480 Hz"], [1, "Off"]], "units": "", "name": "Ch2Filter", "steps": 4},
+{"points": [[0, "0.9 ms"], [0.25, "10 ms"], [0.5, "30 ms"], [0.75, "60 ms"], [1, "Default"]], "units": "", "name": "Ch2Attack", "steps": 4},
+{"points": [[0, "0.05 sec"], [0.25, "0.1 sec"], [0.5, "0.2 sec"], [0.75, "0.5 sec"], [1, "Default"]], "units": "", "name": "Ch2Release", "steps": 4},
+{"points": [[0, "UnLinked"], [1, "Linked"]], "units": "", "name": "CompLink", "steps": 1},
+{"points": [[0, "UnLinked"], [1, "Linked"]], "units": "", "name": "CtrlLink", "steps": 1},
+{"points": [[0, "Off"], [1, "On"]], "units": "", "name": "Power", "steps": 1}
+]}

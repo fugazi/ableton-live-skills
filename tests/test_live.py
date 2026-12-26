@@ -169,6 +169,89 @@ class Script19(Shared):
         self.assertAlmostEqual(self.pad("Feedback"), 0.2)
         self.assertEqual(self.pad("Oct"), 0)
 
+    def learned(self, name):
+        return next(p for p in json.loads((self.home / "scales" / "echo.json").read_text(encoding="utf-8"))["params"]
+                    if p["name"] == name)
+
+    def test_learn_measures_and_restores(self):
+        before = [p["value"] for p in self.live.tracks[2]["devices"][0]["params"]]
+        self.assertIn("6 parameters", self.ok("learn", "Pad", "Echo"))
+        self.assertEqual([p["value"] for p in self.live.tracks[2]["devices"][0]["params"]], before)
+        self.assertEqual(self.undo_files(), [])
+        self.assertEqual(self.learned("Feedback")["points"], [[0.0, "0 %"], [1.0, "150 %"]])
+        self.assertEqual(self.learned("Mode")["points"], [[0, "Sync"], [1, "Time"], [2, "Off"]])
+        self.assertEqual([x for _, x in self.learned("Release")["points"]], [".1", ".2", ".4", ".6", ".8", "1.2", "A"])
+        self.assertGreater(len(self.learned("Freq")["points"]), 8)                       # a curve keeps its shape
+        self.assertIn("20 Hz … 20000 Hz", self.ok("params", "Pad", "Echo", "--ranges"))
+        self.live.log.clear()
+        self.ok("set", "Pad", "Echo", "Feedback=45 %")
+        self.assertEqual([name for name, _ in self.live.log], ["Feedback"])              # no search needed now
+        self.live.tracks[2]["devices"][0]["name"] = "My favourite delay"                 # a preset or a rename
+        self.assertIn("20 Hz … 20000 Hz", self.ok("params", "Pad", "favourite", "--ranges"))
+
+    def test_learn_refuses_while_playing(self):
+        self.live.playing = True
+        self.fails("Stop playback", "learn", "Pad", "Echo")
+        self.assertEqual(self.live.log, [])
+
+    def test_curves_and_selectors(self):
+        self.ok("set", "Pad", "Echo", "Freq=1000 Hz", "Mode=Off")
+        self.assertAlmostEqual(self.pad("Freq"), 0.5663, places=2)
+        self.assertEqual(self.pad("Mode"), 2)
+        self.fails("Live rejects", "set", "Pad", "Echo", "Mode=Nope")
+
+    def add(self, device):
+        self.live.tracks[0]["devices"].append(device)
+        return device["params"]
+
+    def test_switch_that_moves_the_other_controls(self):
+        self.add(self.live.sampler)
+        value = lambda: {q["name"]: q["value"] for q in self.live.sampler["params"]}
+        before = value()
+        self.ok("set", "Kick", "Sampler", "Osc On=On", "Volume=-12 dB", "Decay=100 ms")
+        self.assertEqual((value()["Volume"], value()["Decay"], value()["O Volume"]), (0.5, 0.1, 0.1))
+        self.ok("undo")
+        self.assertEqual(value(), before)
+        self.assertIn("3 parameters", self.ok("learn", "Kick", "Sampler"))
+        self.assertEqual(value(), before)
+
+    def test_restore_when_positions_changed(self):
+        self.add(self.live.sampler)
+        value = lambda: {q["name"]: q["value"] for q in self.live.sampler["params"]}
+        self.ok("set", "Kick", "Sampler", "Osc On=On", "Decay=100 ms")
+        before = value()
+        file = str(self.home / "copy.json")
+        self.ok("backup", file)
+        self.ok("set", "Kick", "Sampler", "O Volume=80 %", "Decay=900 ms")
+        self.ok("set", "Kick", "Sampler", "Osc On=Off")
+        self.assertIn("2 changes; 1 parameters in the backup no longer exist", self.ok("diff", file))
+        self.ok("restore", file)
+        self.assertEqual(value(), before)
+
+    def test_plugin_that_gives_live_no_units(self):
+        mix = self.add(self.live.audio_unit)[1]
+        self.assertIn("5.0 %", self.ok("params", "Kick", "Raum"))
+        self.ok("set", "Kick", "Raum", "Mix=40 %")
+        self.assertAlmostEqual(mix["value"], 0.4)
+        self.fails("no units", "learn", "Kick", "Raum")
+        self.live.audio_unit["name"] = "Unknown Plugin"
+        self.fails("no units", "set", "Kick", "Unknown", "Mix=40 %")
+        self.assertAlmostEqual(mix["value"], 0.4)
+
+    def test_load_prefers_vst3(self):
+        self.ok("load", "Kick", "Raum")
+        self.assertIn(("load", "query:Plugins#VST3:NI:Raum"), self.live.log)
+        self.assertIn("(VST)", self.ok("load", "Kick", "Old Echo"))
+
+    def test_wrong_scale_does_not_decide(self):
+        """A scale measured in another mode must not change what Live is asked for."""
+        folder = self.home / "scales"
+        folder.mkdir()
+        (folder / "echo.json").write_text(json.dumps(dict(device="Echo", params=[
+            dict(name="L Time", steps=0, points=[[0, "0 ms"], [1, "10 ms"]])])), encoding="utf-8")
+        self.ok("set", "Pad", "Echo", "L Time=8 ms")
+        self.assertAlmostEqual(self.pad("L Time"), 0.008)
+
     def test_return_device(self):
         self.ok("set", "A-Reverb", "Reverb", "Decay=2.5 s")
         self.assertIn("2.5 s", self.ok("params", "A-Reverb", "Reverb"))

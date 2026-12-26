@@ -2,25 +2,52 @@
 
 # Parameter values
 
-## Included scales
+## Which route applies
 
-In `assets/scales/`: UADx Studer A800, SSL G Bus Compressor and Pultec EQP-1A. Scales you measure are stored in
-`~/.ableton-live-skill/scales/` and take priority.
+| Device | Remote Script 1.9+ | Remote Script 1.7 |
+|---|---|---|
+| Live's own devices | Works at once, in the units on screen | Works for devices with an included scale |
+| Max for Live devices | Works at once | `--raw` only |
+| VST3 plugins | Works at once for every control Live exposes | Needs a scale; otherwise `--raw` |
+| Plugins that give Live no units, often AU versions | Needs a scale; otherwise `--raw` | Needs a scale; otherwise `--raw` |
 
-`live.py` finds the scale by device name. If the user renamed the device, pass the original name:
-`--scale "UADx SSL G Bus Compressor"`.
+A **scale** records what a control shows at each position. With 1.9 it is optional: it makes `set` land at once instead
+of searching, and lets `params --ranges` list what each control accepts. Live's own text has the last word, so an
+outdated scale cannot cause a wrong value. The exception is a plugin that gives Live no text: Live then shows the
+internal number (`0.05` for 5 %), only the scale knows the units, and the result must be checked in the plugin window.
+`load` picks the VST3 version when there are several.
+
+Scales are included for Live's main instruments, audio effects and MIDI effects, and for a set of plugins: see
+`assets/scales/`. Those you measure are stored in `~/.ableton-live-skill/scales/` and take priority. They are found by
+device name. Live's own devices are also recognized after a rename or a preset; for a renamed plugin, pass the original
+name: `--scale "UADx SSL G Bus Compressor"`.
 
 ## How to write values
 
-- With a unit (`-3 dB`, `150 Hz`, `1.2 kHz`, `300 ms`, `0.3 s`) or the plugin's own label (`4:1`, `Repro`, `Off`).
-- With a measured scale, a number without a unit uses the control's unit: `Make Up=2` is 2 dB.
-- Selectors accept only their positions; the error lists them.
-- Values between two measured points are interpolated, within about a tenth.
+- With the unit on screen (`-3 dB`, `150 Hz`, `1.2 kHz`, `300 ms`, `0.3 s`) or the control's own label (`4:1`, `Repro`,
+  `Off`, `1/8`). `params DEVICE --ranges` shows what each control accepts.
+- A number without a unit uses the control's unit: `Make Up=2` is 2 dB.
+- Selectors accept only their positions.
+- Some controls round on screen ("45 %"), and Live cannot convert those by itself. Without a scale, `set` finds the
+  value by writing and reading: a short audible movement, so avoid it while the set is playing.
+- With 1.7, a device without a scale shows its limits as `[min..max]`. Use `--raw` and confirm on screen.
+- `Device On` is always parameter 0: 1 is active, 0 is bypassed.
 
-## Measuring a plugin
+## Measuring a device
 
-`plugin_scale.py` loads the VST3 in separate processes and records the text it shows at each position. Live is not
-touched. macOS only, with clang. The plugin really loads, so it may ask for its license or open a notice.
+**Through Live** (`learn`, script 1.9+): any device or plugin, macOS or Windows. About a minute for 50 controls, and several for large synths.
+
+```bash
+python3 SKILL/scripts/live.py learn "Bass" "Auto Filter"
+```
+
+- It moves every control and then puts each one back, so it refuses to run while the set is playing. Ask first when the
+  device belongs to the user's mix, or load a second copy on a new muted track and measure that one.
+- If it is interrupted, `live.py undo` restores the values.
+- For a renamed device or a preset, add `--name "Original Name"`.
+
+**Outside Live** (`plugin_scale.py`): VST3 on macOS, with clang. The set is not touched. The plugin really loads, so it
+may ask for its license or open a notice.
 
 ```bash
 python3 SKILL/scripts/plugin_scale.py --list pultec
@@ -29,18 +56,6 @@ python3 SKILL/scripts/plugin_scale.py /Library/Audio/Plug-Ins/VST3/uaudio_pultec
 
 - "incomplete measurement": repeat with `-j 6` to spread the parameters over more processes.
 - "No readable scale": the plugin gives no text for those controls. Use `--raw` and confirm in its window.
-- AU or VST2 only, or Windows: it cannot be measured. With script 1.9 use the text Live shows; otherwise try values
-  with `--raw`, read the window, and note the pairs you find.
-
-## Live's own devices, and plugins without a scale
-
-- With Remote Script 1.9, `params` shows Live's text and `set` accepts the same: `"Feedback=30 %"`,
-  `"L Time=250 ms"`. The unit is required, and selectors are written as on screen (`Smoothing=Fade`).
-- Live cannot convert controls that round on screen ("45 %", "2 kHz"). `set` then finds the value by writing and
-  reading, an audible sweep of a few seconds: avoid it while the set is playing. Report the final value.
-- Allow 3 to 6 seconds per parameter, and split long lists into several calls.
-- With 1.7, ranges vary by device and appear as `[min..max]`. Use `--raw` and confirm on screen.
-- `Device On` is always parameter 0: 1 is active, 0 is bypassed.
 
 ## Traps
 
@@ -48,6 +63,12 @@ python3 SKILL/scripts/plugin_scale.py /Library/Audio/Plug-Ins/VST3/uaudio_pultec
   Bias and the EQs. Set the controls that rule first, and read everything again at the end.
 - **An unexpected line in `diff`.** Usually the case above, or the user moving the set at the same time. Do not
   revert it without asking.
-- **Plugins with hundreds of parameters (Neutron, for example).** Live exposes only `Device On` and those the user
-  configured. `backup` and `diff` do not cover the rest: say so, and check them in the plugin window.
+- **Plugins with many parameters (Neutron or Diva, for example).** Live exposes only `Device On` until the user adds
+  controls: open the device in Live, press **Configure**, and click each control in the plugin window. After that
+  they work like any other. `backup` and `diff` do not cover the rest: say so.
+- **Controls that appear and disappear.** In Sampler, `Osc On` adds 23 controls and moves all the others. Every write
+  checks that it reaches the right control, and `diff` compares by name. Read `params` again after such a switch.
+- **More than 128 parameters.** Live gives text only for the first 128 of a device. The rest work with a scale or `--raw`.
+- **A control whose unit depends on a mode** (a delay in ms or in 1/16, for example). Set the mode first, in a separate
+  call, and then the value.
 - **Automation.** If a parameter returns to another value by itself, check whether it is automated.

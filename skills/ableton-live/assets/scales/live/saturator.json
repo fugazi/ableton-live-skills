@@ -1,0 +1,20 @@
+{"device": "Saturator", "source": "learned through Live", "class": "Saturator", "params": [
+{"name":"Drive","steps":0,"points":[[0.0,"-36 dB"],[1.0,"36 dB"]]},
+{"name":"Pre Dc Filter","steps":1,"points":[[0.0,"Off"],[1.0,"On"]]},
+{"name":"Type","steps":7,"points":[[0.0,"Analog Clip"],[1.0,"Soft Sine"],[2.0,"Bass Shaper"],[3.0,"Medium Curve"],[4.0,"Hard Curve"],[5.0,"Sinoid Fold"],[6.0,"Digital Clip"],[7.0,"Waveshaper"]]},
+{"name":"Color On","steps":1,"points":[[0.0,"Off"],[1.0,"On"]]},
+{"name":"Color Amt Low","steps":0,"points":[[0.0,"-100 %"],[1.0,"100 %"]]},
+{"name":"Color Freq","steps":0,"points":[[0.0,"30.0 Hz"],[0.03125,"36.7 Hz"],[0.0625,"44.8 Hz"],[0.09375,"54.8 Hz"],[0.125,"67.0 Hz"],[0.15625,"81.9 Hz"],[0.1875,"100 Hz"],[0.21875,"122 Hz"],[0.25,"149 Hz"],[0.28125,"183 Hz"],[0.3125,"223 Hz"],[0.34375,"273 Hz"],[0.375,"334 Hz"],[0.40625,"408 Hz"],[0.4375,"499 Hz"],[0.46875,"609 Hz"],[0.5,"745 Hz"],[0.53125,"911 Hz"],[0.5625,"1.11 kHz"],[0.59375,"1.36 kHz"],[0.625,"1.66 kHz"],[0.65625,"2.03 kHz"],[0.6875,"2.48 kHz"],[0.71875,"3.04 kHz"],[0.75,"3.71 kHz"],[0.78125,"4.54 kHz"],[0.8125,"5.55 kHz"],[0.84375,"6.78 kHz"],[0.875,"8.29 kHz"],[0.90625,"10.1 kHz"],[0.9375,"12.4 kHz"],[0.96875,"15.1 kHz"],[1.0,"18.5 kHz"]]},
+{"name":"Color Width","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]},
+{"name":"Color Amt Hi","steps":0,"points":[[0.0,"-100 %"],[1.0,"100 %"]]},
+{"name":"Post Clip Mode","steps":2,"points":[[0.0,"No Clip"],[1.0,"Soft Clip"],[2.0,"Hard Clip"]]},
+{"name":"Output","steps":0,"points":[[0.0,"-36 dB"],[1.0,"0.0 dB"]]},
+{"name":"Dry/Wet","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]},
+{"name":"Threshold","steps":0,"points":[[0.0,"-50 dB"],[1.0,"0.0 dB"]]},
+{"name":"WS Drive","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]},
+{"name":"WS Linearity","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]},
+{"name":"WS Curve","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]},
+{"name":"WS Damp","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]},
+{"name":"WS Period","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]},
+{"name":"WS Depth","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]}
+]}

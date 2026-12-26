@@ -1,0 +1,11 @@
+{"device": "Amp", "source": "learned through Live", "class": "Amp", "params": [
+{"name":"Amp Type","steps":6,"points":[[0.0,"Clean"],[1.0,"Boost"],[2.0,"Blues"],[3.0,"Rock"],[4.0,"Lead"],[5.0,"Heavy"],[6.0,"Bass"]]},
+{"name":"Bass","steps":0,"points":[[0.0,"0.00"],[1.0,"10.0"]]},
+{"name":"Middle","steps":0,"points":[[0.0,"0.00"],[1.0,"10.0"]]},
+{"name":"Treble","steps":0,"points":[[0.0,"0.00"],[1.0,"10.0"]]},
+{"name":"Presence","steps":0,"points":[[0.0,"0.00"],[1.0,"10.0"]]},
+{"name":"Input Gain","steps":0,"points":[[0.0,"0.00"],[1.0,"10.0"]]},
+{"name":"Volume","steps":0,"points":[[0.0,"0.00"],[1.0,"10.0"]]},
+{"name":"Dual Mono","steps":1,"points":[[0.0,"Off"],[1.0,"On"]]},
+{"name":"Dry/Wet","steps":0,"points":[[0.0,"0.00 %"],[1.0,"100 %"]]}
+]}

@@ -5,6 +5,30 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-25
+
+### Added
+
+- **`live.py learn`**: measures what every control of a device shows, through Live, and puts each one back. Works with
+  any instrument, effect or plugin.
+- **Scales** for 55 of Live's own devices and 43 plugins.
+- **`params --ranges`** shows what each control accepts.
+
+### Changed
+
+- With Remote Script 1.9, Live's own text always decides: a scale only makes `set` faster, and one that no longer matches
+  the device is ignored.
+- Live's own devices are recognized after a rename or a preset.
+- One connection is reused for a whole command, and large jobs use up to eight.
+
+### Fixed
+
+- `undo` and `restore` could write to a neighboring control in devices that add controls when a switch is on, such as
+  Sampler. Every write now checks the identity of the control, and `backup` and `diff` compare by name.
+- `set` could give up on controls that round on screen or move in whole steps.
+- `load` stopped when a plugin was installed in several formats. It now picks VST3.
+- Ratios can be written as `4:1` even where Live shows `4.00 : 1`.
+
 ## [0.1.0] - 2026-12-25
 
 First version.

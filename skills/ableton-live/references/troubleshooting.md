@@ -11,7 +11,9 @@
 | "needs Remote Script 1.9 or later" | Old Remote Script | Use an alternative from [capabilities.md](capabilities.md), or offer the update |
 | "did not answer" | A dialog is open in Live | Ask the user to close it. Read again before repeating: the action may have finished |
 | Read-back is right, but the plugin window did not change | The plugin did not get the change | Repeat with `--nudge` and look again |
-| "No scale for…" | Plugin not measured | `plugin_scale.py`, or `--raw` with a visual check |
+| "No scale for…" | Device not measured, with Remote Script 1.7 | Update the script, measure with `plugin_scale.py`, or use `--raw` with a visual check |
+| "The plugin gives Live no units" | Usually its AU version | Load the VST3 version, or measure it with `plugin_scale.py` |
+| `params` lists only `Device On` | Live hides the controls of large plugins | Press **Configure** on the device and click the controls in the plugin window |
 | "is ambiguous" | Several tracks or devices contain that text | Use the full name, or the index from `live.py map` |
 | "The set changed" on undo | The track or device was moved, renamed or deleted | Nothing was written. Set the values by hand from the file in `~/.ableton-live-skill/undo/` |
 | `clang++` not found | Command Line Tools missing | The user can run `xcode-select --install` |

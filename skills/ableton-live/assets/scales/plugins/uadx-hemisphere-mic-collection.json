@@ -1,0 +1,7 @@
+{"device": "UADx Hemisphere Mic Collection", "source": "uaudio_hemisphere.vst3", "params": [
+{"points": [[0, "LD-47K"], [0.032258, "LD-67 NOS"], [0.064516, "LD-87 Vintage"], [0.096774, "LD-103"], [0.129032, "LD-12"], [0.16129, "LD-251"], [0.193548, "LD-414 US"], [0.225806, "LD-800"], [0.258065, "None"], [1, "None"]], "units": "", "name": "Mic Type", "steps": 31},
+{"points": [[0, "Off"], [0.333333, "Low"], [0.666667, "Med"], [1, "High"]], "units": "", "name": "Mic Filter", "steps": 3},
+{"points": [[0, "Normal"], [1, "Invert"]], "units": "", "name": "Phase", "steps": 1},
+{"points": [[0, "NONE"], [0.166667, "SC-1"], [0.333333, "SP-1"], [0.5, "SD-1"], [0.666667, "SD-3"], [0.833333, "SD-5"], [1, "SD-7"]], "units": "", "name": "Source Mic", "steps": 6},
+{"points": [[0, "Off"], [1, "On"]], "units": "", "name": "Power", "steps": 1}
+]}

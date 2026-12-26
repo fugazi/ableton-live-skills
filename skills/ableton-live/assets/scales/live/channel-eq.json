@@ -1,0 +1,8 @@
+{"device": "Channel EQ", "source": "learned through Live", "class": "ChannelEq", "params": [
+{"name":"Highpass On","steps":1,"points":[[0.0,"Off"],[1.0,"On"]]},
+{"name":"Low Gain","steps":0,"points":[[0.0,"-15 dB"],[1.0,"15 dB"]]},
+{"name":"Mid Gain","steps":0,"points":[[0.0,"-12 dB"],[1.0,"12 dB"]]},
+{"name":"Mid Freq","steps":0,"points":[[0.0,"120 Hz"],[0.0625,"155 Hz"],[0.125,"201 Hz"],[0.1875,"261 Hz"],[0.25,"337 Hz"],[0.3125,"437 Hz"],[0.375,"566 Hz"],[0.4375,"733 Hz"],[0.5,"949 Hz"],[0.5625,"1.23 kHz"],[0.625,"1.59 kHz"],[0.6875,"2.06 kHz"],[0.75,"2.67 kHz"],[0.8125,"3.45 kHz"],[0.875,"4.47 kHz"],[0.9375,"5.79 kHz"],[1.0,"7.50 kHz"]]},
+{"name":"High Gain","steps":0,"points":[[0.0,"-15 dB"],[1.0,"15 dB"]]},
+{"name":"Output","steps":0,"points":[[0.0,"-12 dB"],[1.0,"12 dB"]]}
+]}

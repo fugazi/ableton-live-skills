@@ -1,0 +1,11 @@
+{"device": "Pedal", "source": "learned through Live", "class": "Pedal", "params": [
+{"name":"Type","steps":2,"points":[[0.0,"Overdrive"],[1.0,"Distortion"],[2.0,"Fuzz"]]},
+{"name":"Drive","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]},
+{"name":"Output","steps":0,"points":[[-20.0,"-20.0 dB"],[20.0,"20.0 dB"]]},
+{"name":"Bass","steps":0,"points":[[-1.0,"-100 %"],[1.0,"100 %"]]},
+{"name":"Mid","steps":0,"points":[[-1.0,"-100 %"],[1.0,"100 %"]]},
+{"name":"Treble","steps":0,"points":[[-1.0,"-100 %"],[1.0,"100 %"]]},
+{"name":"Mid Freq","steps":2,"points":[[0.0,"Low"],[1.0,"Mid"],[2.0,"High"]]},
+{"name":"Sub","steps":1,"points":[[0.0,"Off"],[1.0,"On"]]},
+{"name":"Dry/Wet","steps":0,"points":[[0.0,"0.0 %"],[1.0,"100 %"]]}
+]}

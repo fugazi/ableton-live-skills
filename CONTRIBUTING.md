@@ -4,11 +4,18 @@ Issues and pull requests are welcome, in English or Spanish.
 
 ## Add a plugin scale
 
-A scale tells the skill what a plugin shows at each position. On macOS, with the plugin installed and licensed:
+A scale tells the skill what a plugin shows at each position. With the plugin loaded on a muted track of an empty set
+and playback stopped (Remote Script 1.9 or later):
+
+```bash
+python3 skills/ableton-live/scripts/live.py learn "Track" "Plugin" -o skills/ableton-live/assets/scales/plugins
+```
+
+Or without Live, on macOS:
 
 ```bash
 python3 skills/ableton-live/scripts/plugin_scale.py --list "plugin name"
-python3 skills/ableton-live/scripts/plugin_scale.py /path/to/Plugin.vst3 -o skills/ableton-live/assets/scales
+python3 skills/ableton-live/scripts/plugin_scale.py /path/to/Plugin.vst3 -o skills/ableton-live/assets/scales/plugins
 ```
 
 Compare at least three values with the plugin's window and say so in the pull request. A scale holds only parameter
