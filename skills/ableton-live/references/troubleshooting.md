@@ -16,6 +16,9 @@
 | `params` lists only `Device On` | Live hides the controls of large plugins | Press **Configure** on the device and click the controls in the plugin window |
 | "is ambiguous" | Several tracks or devices contain that text | Use the full name, or the index from `live.py map` |
 | "The set changed" on undo | The track or device was moved, renamed or deleted | Nothing was written. Set the values by hand from the file in `~/.ableton-live-skill/undo/` |
+| "Connection reset by peer" | Too many `live.py` processes at once | Run them one after another, or use `call_many`; see [capabilities.md](capabilities.md) |
+| `diff` or `mix` shows a change nobody made | The control has automation and the playhead moved | See [automation.md](automation.md) |
+| Arrangement clips are silent | The track is armed, or Session clips are playing over it | Disarm it; ask the user to press Back to Arrangement |
 | `clang++` not found | Command Line Tools missing | The user can run `xcode-select --install` |
 
 After a failure in the middle of a batch, do not repeat all of it: read the state and complete only what is missing.

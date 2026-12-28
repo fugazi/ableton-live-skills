@@ -17,6 +17,7 @@ no MCP client. On Windows, use `python` or `py -3` if `python3` is not available
 - Set or read plugin and device parameters, racks' top-level macros, volume, pan, sends, mute and solo.
 - Build a device chain, a bus, a new track with an instrument, a MIDI clip, or an Arrangement from clips.
 - Save, compare or restore the parameters of a set, or undo a change made here.
+- Read the automation of a saved set, and plan or verify a curve.
 - Diagnose why AbletonMCP does not answer.
 
 Do not use it for other DAWs, or for advice that needs no open set. It needs a shell on the same computer as
@@ -50,6 +51,7 @@ python3 SKILL/scripts/live.py mix       # levels, pan and sends of every track; 
 | Save, compare, go back | `live.py backup` / `diff` / `restore` / `undo` |
 | New track, instrument or effect, MIDI clip | `live.py new-track` / `find` / `load` / `clip`; read [midi-arrangement.md](references/midi-arrangement.md) |
 | Scenes, Arrangement, locators, anything else | `live.py raw COMMAND JSON`, or the AbletonMCP tools if your client has them |
+| Automation | `live.py automation FILE.als` reads it; to draw or verify it, read [automation.md](references/automation.md) |
 | Mix, bus and gain decisions; reading meters | [mixing.md](references/mixing.md) |
 | Something Live does not expose (gain reduction, levels in dB, hidden plugin knobs) | The plugin window; see "Looking at the screen" in [mixing.md](references/mixing.md) |
 
@@ -114,5 +116,6 @@ In the user's language, with the units they see on screen and never internal val
 - [capabilities.md](references/capabilities.md): what each Remote Script version can do, limits, raw commands.
 - [device-parameters.md](references/device-parameters.md): value formats, measuring any device, known traps.
 - [midi-arrangement.md](references/midi-arrangement.md): tracks, notes, clips, Arrangement and locators.
+- [automation.md](references/automation.md): reading it from the saved set, drawing it, verifying each point.
 - [mixing.md](references/mixing.md): gain staging, bus compression, fair A/B, meters and plugin windows.
 - [troubleshooting.md](references/troubleshooting.md): symptoms, causes and fixes.

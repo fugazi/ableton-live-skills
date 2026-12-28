@@ -25,6 +25,7 @@ donde está abierto Live**. El skill está escrito en inglés, pero el agente re
 | Parámetros en unidades reales | `"Ratio=4:1" "Attack=30 ms" "Thresh=-6 dB"` en cualquier dispositivo: los de Live, los de Max for Live y plugins |
 | Mezclador | Volumen en dB, paneo, envíos, mute y solo, en pistas, retornos y máster |
 | Crear | Pistas, instrumentos, efectos, clips MIDI con notas y Arrangement a partir de clips |
+| Automatización | Lista la automatización de un set guardado, con compás, minuto y valor, y te guía para dibujarla y comprobarla |
 | Seguridad | Simulación, relectura tras cada cambio, `undo`, `backup`, `diff`, `restore` |
 | Aprender dispositivos | Mide qué muestra cada control. Incluye escalas de 55 dispositivos de Live y 43 plugins |
 

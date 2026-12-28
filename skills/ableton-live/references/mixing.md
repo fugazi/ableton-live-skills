@@ -9,6 +9,7 @@ Starting points, not rules. Adapt them to the genre, the tempo and what the mete
 - Gain and order
 - Bus compression
 - Comparing with and without
+- Measuring a passage
 - Looking at the screen
 
 ## Gain and order
@@ -39,6 +40,18 @@ Louder always seems better, so match the level.
    sound just as loud. Leave the last dB to the user's ear.
 
 The peak Live shows is the maximum since the last reset, not the current level.
+
+## Measuring a passage
+
+- `raw start_playback` starts from the insertion marker, **not** from `set_current_song_time`. Ask the user to click the
+  bar in the Arrangement, or click it if you may control the screen, and read `raw get_transport` before trusting the
+  numbers.
+- Read the meters in a loop with a fixed duration, and always stop playback at the end, also after an error. Say
+  before and after that you are playing.
+- Each reading takes about 0.1 seconds or more, so peaks fall between readings. Compare passages of the same length
+  and take the result as relative.
+- `raw get_track_info` has `output_meter_left` and `output_meter_right`: reading both over a few bars shows whether a
+  pan or an auto-pan moves. A ping-pong echo placed before it hides the movement.
 
 ## Looking at the screen
 
