@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **`live.py automation FILE.als`**: lists the Arrangement automation of a saved set, with bar, minute and value. It only
+  reads the file and does not need Live.
+- **Automation guide**: agreeing on a curve, drawing it, and verifying each point with the playhead.
+- How to measure a passage, and what was confirmed on a real set: duplicating tracks, muting notes, and large batches
+  with `call_many`.
+
+### Fixed
+
+- The guides did not say that `diff` and `mix` read automated controls at the playhead, which can look like a change.
+- The guides did not mention two reasons for a silent Arrangement: an armed track, and Session clips playing over it.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

@@ -24,6 +24,7 @@ agent that can **run shell commands on the computer where Live is open**.
 | Parameters in real units | `"Ratio=4:1" "Attack=30 ms" "Thresh=-6 dB"` on any device: Live's own, Max for Live and plugins |
 | Mixer | Volume in dB, pan, sends, mute and solo, on tracks, returns and main |
 | Building | New tracks, instruments, effects, MIDI clips with notes, Arrangement from clips |
+| Automation | Lists the automation of a saved set, with bar, minute and value, and guides you to draw and verify it |
 | Safety | Dry run, read-back after every write, `undo`, `backup`, `diff`, `restore` |
 | Learning devices | Measures what each control shows. Scales for 55 Live devices and 43 plugins are included |
 

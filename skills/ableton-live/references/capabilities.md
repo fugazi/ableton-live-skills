@@ -38,11 +38,16 @@ Limits:
 - Deletion is disabled by default in `~/.config/ableton-mcp/safety.json`. That is the user's safeguard, so do not
   change it on your own.
 - Each command takes about half a second. Group changes into one `live.py` call.
-- No version draws automation, edits warp markers or creates groups. Tell the user what to do by hand.
+- No version draws automation, edits warp markers or creates groups. Tell the user what to do by hand. For
+  automation, `live.py automation` reads it from the saved set; see [automation.md](automation.md).
+- `set_track_routing` toward a group, from a track outside it, was seen reaching the sidechain input of a device in
+  the group instead of the group. Read the routing back, and ask the user to move the track in.
 
-Offered by the script but not tested here: `edit_structure` to create and duplicate, `set_track_routing`,
-`set_song_settings`, `modify_notes`, `set_rack_chain`, `edit_simpler`, `check_arrangement_sync`. Verify with a
-read the first time you use each one.
+Tested on a real set: `edit_structure` with `action: duplicate_track` (the tracks after it move one index), and
+`modify_notes` with `mute: true`, a reversible way to silence a note when deletion is disabled.
+
+Offered by the script but not tested here: the other actions of `edit_structure`, `set_song_settings`,
+`set_rack_chain`, `edit_simpler`, `check_arrangement_sync`. Verify with a read the first time you use each one.
 
 ## Updating the Remote Script
 
@@ -66,14 +71,18 @@ python3 SKILL/scripts/live.py raw get_arrangement_clips '{"track_index": 0}'
 python3 SKILL/scripts/live.py raw fire_clip '{"track_index": 4, "clip_index": 0}'
 ```
 
-For large batches, import it instead of starting a process per command:
+For large batches, import it instead of starting a process per command. `call_many` sends up to eight at once (701
+clip copies took 15 seconds), in no particular order, and returns a `LiveError` in the place of each failed job:
 
 ```python
 import sys; sys.path.insert(0, "SKILL/scripts")
-from live import call
-for i in range(4):
-    call("duplicate_session_clip_to_arrangement", track_index=4, clip_index=0, destination_time=i * 16.0)
+from live import LiveError, call_many
+jobs = [("duplicate_session_clip_to_arrangement", dict(track_index=4, clip_index=0, destination_time=i * 16.0))
+        for i in range(4)]
+failed = [job for job, result in zip(jobs, call_many(jobs)) if isinstance(result, LiveError)]
 ```
+
+Do not start many `live.py` processes at the same time instead: Live refuses some of the connections.
 
 If your client has the AbletonMCP tools, they do the same with one call per item. Some names differ from the raw
 commands: `duplicate_to_arrangement` is `duplicate_session_clip_to_arrangement`, `set_arrangement_time` is

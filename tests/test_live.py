@@ -1,4 +1,5 @@
 """Runs live.py as an agent would, as a command, against a simulated Live."""
+import gzip
 import json
 import os
 import socket
@@ -48,6 +49,94 @@ class Case(unittest.TestCase):
 
     def undo_files(self):
         return list((self.home / "undo").glob("*.json"))
+
+
+def envelope(target, *points, event="FloatEvent"):
+    rows = "".join(f'<{event} Id="{i}" Time="{t}" Value="{v}" />' for i, (t, v) in enumerate(points))
+    return (f'<AutomationEnvelope Id="0"><EnvelopeTarget><PointeeId Value="{target}" /></EnvelopeTarget>'
+            f"<Automation><Events>{rows}</Events></Automation></AutomationEnvelope>")
+
+
+def saved_set(signature=((-63072000, 201),), tempo=((-63072000, 120),), main="MainTrack"):
+    """The parts of an .als that matter here, with the structure Live 12.4 writes."""
+    goal = lambda n: f'<AutomationTarget Id="{n}"><LockEnvelope Value="0" /></AutomationTarget>'
+    start = -63072000
+    chord = "".join([
+        envelope(1, (start, 1), (128, 1), (128, 0.5), (256, 0)), envelope(2, (start, 0.1), (16, 1)),
+        envelope(3, (start, 500), (130, 750)), envelope(4, (start, 58), (64, 72)),
+        envelope(5, (start, 0.25), (8, 0.5)), envelope(6, (start, "true"), (4, "false"), event="BoolEvent"),
+        envelope(99, (start, 0), (4, 1))])        # 99 points to nothing
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<Ableton MajorVersion="5"><LiveSet><Tracks>
+<MidiTrack Id="1"><Name><EffectiveName Value="1 Chord" /></Name>
+<AutomationEnvelopes><Envelopes>{chord}</Envelopes></AutomationEnvelopes>
+<DeviceChain><Mixer><Volume>{goal(1)}</Volume><Sends><TrackSendHolder Id="0"><Send /></TrackSendHolder>
+<TrackSendHolder Id="1"><Send>{goal(2)}</Send></TrackSendHolder></Sends></Mixer>
+<DeviceChain><Devices>
+<OriginalSimpler Id="0"><UserName Value="Dub Chord" /><Filter><Slot><Value><SimplerFilter><Freq>{goal(3)}</Freq>
+</SimplerFilter></Value></Slot></Filter></OriginalSimpler>
+<InstrumentGroupDevice Id="1"><On>{goal(6)}</On><UserName Value="" /><MacroControls.2>{goal(4)}</MacroControls.2>
+<MacroDisplayNames.2 Value="Echo Strength" /></InstrumentGroupDevice>
+<PluginDevice Id="2"><UserName Value="" /><PluginDesc><Vst3PluginInfo Id="0"><Name Value="Old Echo" /></Vst3PluginInfo>
+</PluginDesc><ParameterList><PluginFloatParameter Id="0"><ParameterName Value="Mix" /><ParameterValue>{goal(5)}
+</ParameterValue></PluginFloatParameter></ParameterList></PluginDevice>
+</Devices></DeviceChain></DeviceChain></MidiTrack>
+<ReturnTrack Id="2"><Name><EffectiveName Value="A-Reverb" /></Name>
+<AutomationEnvelopes><Envelopes /></AutomationEnvelopes></ReturnTrack></Tracks>
+<{main}><AutomationEnvelopes><Envelopes>{envelope(7, *signature, event="EnumEvent")}{envelope(8, *tempo)}
+</Envelopes></AutomationEnvelopes><DeviceChain><Mixer><TimeSignature>{goal(7)}</TimeSignature>
+<Tempo>{goal(8)}</Tempo></Mixer></DeviceChain></{main}></LiveSet></Ableton>"""
+
+
+class SavedAutomation(Case):
+    """Reads a file: it must work with Live closed and never touch the file."""
+
+    def setUp(self):
+        super().setUp()
+        self.live.stop()
+
+    def read(self, *args, **kw):
+        path = self.home / "My Set.als"
+        path.write_bytes(gzip.compress(saved_set(**kw).encode("utf-8")))
+        before = path.read_bytes()
+        out = self.ok("automation", str(path), *args)
+        self.assertEqual(path.read_bytes(), before)
+        return out
+
+    def test_names_places_and_values(self):
+        out = self.read()
+        for text in ("120 BPM",
+                     "1 Chord › Mixer › Volume\n    start 0.0 dB → bar 33 (1:04) 0.0 dB → bar 33 (1:04) -6.0 dB → bar 65 (2:08) -inf dB",
+                     "1 Chord › Mixer › Send B\n    start -20.0 dB → bar 5 (0:08) 0.0 dB",
+                     "Dub Chord › Filter/SimplerFilter/Freq\n    start 500 → bar 33.5 (1:05) 750",
+                     "InstrumentGroupDevice › Echo Strength\n    start 58 → bar 17 (0:32) 72",
+                     "InstrumentGroupDevice › On\n    start on → bar 2 (0:02) off",
+                     "Old Echo › Mix\n    start 0.25 → bar 3 (0:04) 0.5"):
+            self.assertIn(text, out)
+        self.assertNotIn("Tempo", out)             # present in every set, without movement
+
+    def test_track_filter(self):
+        self.assertIn("Dub Chord", self.read("--track", "chord"))
+        self.assertIn("No Arrangement automation on tracks with 'reverb'", self.read("--track", "reverb"))
+
+    def test_other_meters_and_older_sets(self):
+        self.assertIn("bar 22.33 (0:32) 72", self.read(signature=[(-63072000, 302)]))            # 6/8: 3 beats per bar
+        self.assertIn("bar 17 (0:32) 72", self.read(main="MasterTrack"))
+
+    def test_changes_of_meter_or_tempo(self):
+        out = self.read(signature=[(-63072000, 201), (64, 200)])
+        self.assertIn("beat 64 (0:32) 72", out)
+        out = self.read(tempo=[(-63072000, 120), (64, 140)])
+        self.assertIn("bar 17 72", out)
+        self.assertIn("Main › Mixer › Tempo", out)
+
+    def test_unreadable_files(self):
+        path = self.home / "bad.als"
+        good = gzip.compress(saved_set().encode("utf-8"))
+        for data in (b"", b"not a set", gzip.compress(b"<broken"), gzip.compress(b"<Other />"), good[:len(good) // 2]):
+            path.write_bytes(data)
+            self.fails("not a readable Live set", "automation", str(path))
+        self.fails("ERROR", "automation", str(self.home / "missing.als"))
 
 
 class Shared(Case):

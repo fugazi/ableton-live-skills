@@ -44,10 +44,19 @@ Move to the Arrangement when the user approves how the Session view sounds, not 
 3. One `raw duplicate_session_clip_to_arrangement` per repetition (`track_index`, `clip_index`,
    `destination_time`). A 16-beat clip in a 64-beat section needs four copies.
 4. One `raw create_locator` per section, with `name` and `time` in beats. Playback must be stopped: ask first if the
-   set is playing. On 1.7, if it fails, move the cursor with `set_current_song_time` (`time`) and retry.
+   set is playing. If it fails, check that the Arrangement view is active, move the cursor with
+   `set_current_song_time` (`time`) and retry.
 5. Verify with `raw get_arrangement_clips`: no unexpected gaps or overlaps.
+6. Clips launched in Session keep playing over the Arrangement. No command changes that: ask the user to press
+   **Back to Arrangement**.
 
 Limits:
-- Copying **overwrites** what is in that range.
+- Copying **overwrites** what is in that range, and keeps the length of the clip: it does not stretch to fill it.
+- The user may have edited the notes in the Arrangement, not in the Session clip. Before copying again from Session,
+  read them with `raw get_session_snapshot '{"include_notes": true, "include_params": false}'` (`arrangement_clips` of
+  each track), or those edits are lost.
+- A new MIDI track is armed, and an armed track does not play its Arrangement clips. Disarm it with
+  `raw set_track_mixer` (`arm: false`).
 - Arrangement clips and locators cannot be deleted. To silence a range, copy an empty clip over it, and say so.
-- There is no automation. Build risers from clips with rising velocity, or describe the curve the user should draw.
+- The script cannot draw automation. Build risers from clips with rising velocity, or see
+  [automation.md](automation.md).

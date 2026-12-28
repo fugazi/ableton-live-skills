@@ -9,6 +9,7 @@ Read
   live.py map [--json]                    tracks, devices, clips, returns and main
   live.py params TRACK DEVICE [--ranges]  parameter values in real units, and what each accepts
   live.py find TEXT --category CAT        search Live's browser (1.9+)
+  live.py automation FILE.als [--track T]  Arrangement automation in a saved set (Live not needed)
 
 Change (each one is read back)
   live.py set TRACK DEVICE "Name=Value"…  set parameters
@@ -30,7 +31,8 @@ name for returns and "main" for the main track.
 "set" takes real values ("Threshold=-6 dB"): with script 1.9+, for any device; with
 older ones, when a measured scale exists. --raw takes Live's internal values (usually 0 to 1).
 """
-import argparse, json, os, re, select, socket, sys, time
+import argparse, gzip, json, math, os, re, select, socket, sys, time, zlib
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 HOST, PORT = "127.0.0.1", int(os.environ.get("ABLETON_LIVE_PORT", 9877))
@@ -1029,6 +1031,89 @@ def cmd_learn(a):
         print("Without units in Live: " + ", ".join(unitless))
 
 
+# ── Automation in a saved set ──────────────────────────────────────────────
+def saved(node, path):
+    """The Value attribute at a path of the file, or an empty text."""
+    found = node.find(path)
+    return "" if found is None else found.get("Value", "")
+
+
+def target_name(target, parents):
+    """(device or Mixer, control) of an automation target, with the names the user sees when the file has them."""
+    steps, node = [], parents[target]
+    while node in parents and parents[node].tag not in ("Devices", "DeviceChain"):
+        steps.insert(0, node)
+        node = parents[node]
+    device = saved(node, "UserName") or saved(node, "PluginDesc/*/Name") or node.tag
+    control = steps[-1] if steps else node
+    if control.tag == "ParameterValue":            # a plugin control
+        return device, saved(parents[control], "ParameterName") or "unnamed control"
+    if control.tag.startswith("MacroControls."):
+        return device, saved(node, control.tag.replace("Controls", "DisplayNames")) or control.tag
+    if control.tag == "Send":
+        return device, f"Send {chr(65 + list(parents[parents[control]]).index(parents[control]))}"
+    return device, "/".join(s.tag for s in steps if s.tag not in ("Slot", "Value"))
+
+
+def cmd_automation(a):
+    path = Path(a.file).expanduser()
+    try:
+        with gzip.open(path) as f:
+            live_set = ET.parse(f).getroot().find("LiveSet")
+    except (ET.ParseError, EOFError, zlib.error, gzip.BadGzipFile):
+        live_set = None
+    if live_set is None:
+        raise LiveError(f"{path.name} is not a readable Live set (.als)")
+    parents = {child: node for node in live_set.iter() for child in node}
+    targets = {t.get("Id"): t for t in live_set.iter("AutomationTarget")}
+    main = live_set.find("MainTrack")
+    main = live_set.find("MasterTrack") if main is None else main      # its name before Live 12
+    curves, tempo, signature = [], None, None
+    for t in [*live_set.find("Tracks"), *([] if main is None else [main])]:
+        name = "Main" if t is main else saved(t, "Name/EffectiveName")
+        for e in t.findall("AutomationEnvelopes/Envelopes/AutomationEnvelope"):
+            target = targets.get(saved(e, "EnvelopeTarget/PointeeId"))
+            points = [(float(p.get("Time")), p.get("Value")) for p in e.findall("Automation/Events/*")]
+            if target is None or not points:
+                continue
+            kind = parents[target].tag
+            if t is main and kind in ("Tempo", "TimeSignature"):
+                tempo, signature = (points, signature) if kind == "Tempo" else (tempo, points)
+                if len(points) == 1:               # every set has these two, without movement
+                    continue
+            curves.append((name, *target_name(target, parents), kind, points))
+    if a.track:
+        curves = [c for c in curves if a.track.lower() in c[0].lower()]
+
+    # Bars need one time signature and minutes one tempo; with changes, show beats
+    code = int(signature[0][1]) if signature and len(signature) == 1 else None
+    bar = None if code is None else (code % 99 + 1) * 4 / 2 ** (code // 99)
+    bpm = float(tempo[0][1]) if tempo and len(tempo) == 1 else None
+
+    def place(beat):
+        if beat < 0:
+            return "start"
+        text = f"beat {beat:g}" if bar is None else f"bar {round(beat / bar + 1, 2):g}"
+        seconds = None if bpm is None else round(beat * 60 / bpm)
+        return text if seconds is None else f"{text} ({seconds // 60}:{seconds % 60:02d})"
+
+    def shown(device, kind, value):
+        if value in ("true", "false"):
+            return "on" if value == "true" else "off"
+        number = float(value)
+        if device == "Mixer" and kind in ("Volume", "Send"):           # saved as amplitude
+            return f"{20 * math.log10(number):.1f} dB" if number > 0.00032 else "-inf dB"
+        return f"{number:.4g}"
+
+    print(f"{path.name} · saved {time.strftime('%Y-%m-%d %H:%M', time.localtime(path.stat().st_mtime))}"
+          + (f" · {bpm:g} BPM" if bpm else ""))
+    for name, device, control, kind, points in curves:
+        print(f"{name} › {device} › {control}")
+        print("    " + " → ".join(f"{place(beat)} {shown(device, kind, v)}" for beat, v in points))
+    if not curves:
+        print("No Arrangement automation" + (f" on tracks with '{a.track}'" if a.track else ""))
+
+
 def cmd_raw(a):
     print(json.dumps(call(a.command, 60, **json.loads(a.params)), ensure_ascii=False, indent=1))
 
@@ -1063,6 +1148,8 @@ def main():
     p = sub.add_parser("clip"); p.add_argument("track"); p.add_argument("slot", type=int)
     p.add_argument("--bars", type=float, required=True); p.add_argument("--name")
     p.add_argument("--notes", help="JSON list of notes, or - for stdin"); p.set_defaults(f=cmd_clip)
+    p = sub.add_parser("automation"); p.add_argument("file"); p.add_argument("--track", help="only tracks whose name contains this")
+    p.set_defaults(f=cmd_automation)
     p = sub.add_parser("raw"); p.add_argument("command"); p.add_argument("params", nargs="?", default="{}")
     p.set_defaults(f=cmd_raw)
     sub.add_parser("undo").set_defaults(f=cmd_undo)
