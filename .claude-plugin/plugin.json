@@ -1,7 +1,7 @@
 {
   "name": "ableton-live",
   "description": "Control Ableton Live from your AI agent: plugin and device parameters in real units, mixer, instruments, MIDI clips, with every change verified and reversible. Needs AbletonMCP's Remote Script. Unofficial.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": {
     "name": "Douglas Urrea Ocampo"
   },

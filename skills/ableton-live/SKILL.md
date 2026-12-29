@@ -53,6 +53,7 @@ python3 SKILL/scripts/live.py mix       # levels, pan and sends of every track; 
 | Scenes, Arrangement, locators, anything else | `live.py raw COMMAND JSON`, or the AbletonMCP tools if your client has them |
 | Automation | `live.py automation FILE.als` reads it; to draw or verify it, read [automation.md](references/automation.md) |
 | Mix, bus and gain decisions; reading meters | [mixing.md](references/mixing.md) |
+| Premaster, mastering, export settings, measuring the file | [mastering.md](references/mastering.md) |
 | Something Live does not expose (gain reduction, levels in dB, hidden plugin knobs) | The plugin window; see "Looking at the screen" in [mixing.md](references/mixing.md) |
 
 Prefer these commands over mouse clicks: they are faster, exact and reversible.
@@ -118,4 +119,5 @@ In the user's language, with the units they see on screen and never internal val
 - [midi-arrangement.md](references/midi-arrangement.md): tracks, notes, clips, Arrangement and locators.
 - [automation.md](references/automation.md): reading it from the saved set, drawing it, verifying each point.
 - [mixing.md](references/mixing.md): gain staging, bus compression, fair A/B, meters and plugin windows.
+- [mastering.md](references/mastering.md): premaster level, export settings, DC offset, mastering chain, measuring the file.
 - [troubleshooting.md](references/troubleshooting.md): symptoms, causes and fixes.

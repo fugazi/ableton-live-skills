@@ -86,7 +86,10 @@ class FakeLive:
 
     def track_json(self, i, t, full):
         slots = [dict(index=n, has_clip=n in t["clips"], clip=None) for n in range(3)]
+        volume = 0.0 if t["volume"] is None else 0.85 + t["volume"] / 40          # Live's internal value, -18 to 0 dB
+        sends = [dict(index=n, name=r["name"], value=v) for n, (r, v) in enumerate(zip(self.returns, t["sends"]))]
         return dict(index=i, name=t["name"], mute=t["mute"], solo=t["solo"], clip_slots=slots,
+                    volume=volume, panning=t["pan"], sends=sends,
                     devices=[self.device_json(n, d, full) for n, d in enumerate(t["devices"])])
 
     # commands

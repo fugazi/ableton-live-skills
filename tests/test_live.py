@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fake_live import FakeLive
+from fake_live import FakeLive, param
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "skills" / "ableton-live" / "scripts" / "live.py"
@@ -196,6 +196,57 @@ class Shared(Case):
         self.assertEqual(self.bus("Ratio"), 0.0)
         self.assertIn("0 changes", self.ok("diff", file))
 
+    def test_diff_sees_devices_and_tracks(self):
+        file = str(self.home / "copy.json")
+        self.ok("backup", file)
+        self.live.tracks[1]["devices"].insert(0, dict(name="Utility", params=[param("Device On", 1.0)]))
+        self.live.main["devices"].append(dict(name="Limiter", params=[param("Device On", 1.0)]))
+        self.live.tracks.append(self.live.track("New"))
+        out = self.ok("diff", file)
+        for text in ("2 Drum Bus › Utility: device added or moved, now at position 0", "Main › Limiter: device added",
+                     "New: track added", "3 changes; 3 parameters in the backup are not in the same place"):
+            self.assertIn(text, out)
+        out = self.ok("diff", file, "--track", "main")
+        self.assertIn("Limiter", out)
+        self.assertNotIn("Drum Bus", out)
+        self.live.tracks[1]["devices"].clear()
+        self.assertIn("UADx SSL G Bus Compressor: device removed", self.ok("diff", file))
+        out = self.ok("restore", file)
+        self.assertIn("Not restored", out)
+        self.assertEqual(self.live.log, [])
+
+    def test_diff_sees_the_mixer(self):
+        file = str(self.home / "copy.json")
+        self.ok("backup", file)
+        self.live.main["volume"] = -4.3
+        self.live.tracks[0].update(volume=None, pan=-0.2, mute=True, sends=[0.0, 0.7])
+        self.live.tracks[2]["volume"] = -30
+        out = self.ok("diff", file)
+        for text in ("Main › Mixer › Volume: 0.0 dB → -4.3 dB", "Kick › Mixer › Volume: 0.0 dB → -inf dB",
+                     "Kick › Mixer › Pan: C → 10L", "Kick › Mixer › Mute: off → on",
+                     "Kick › Mixer › Send B-Delay: -inf dB → -12.0 dB", "Pad › Mixer › Volume: 0.0 dB → under -18 dB",
+                     "6 changes"):
+            self.assertIn(text, out)
+
+    def test_backups_without_mixer_data(self):
+        file = self.home / "copy.json"
+        self.ok("backup", str(file))
+        old = json.loads(file.read_text(encoding="utf-8"))
+        for t in old["tracks"] + old["return_tracks"] + [old["master_track"]]:
+            for key in ("volume", "panning", "sends", "mute", "solo"):
+                t.pop(key, None)
+        file.write_text(json.dumps(old), encoding="utf-8")
+        self.live.main["volume"] = -3
+        self.assertIn("0 changes", self.ok("diff", str(file)))
+
+    def test_track_named_like_the_main_track(self):
+        self.live.main["devices"].append(dict(name="Limiter", params=[param("Device On", 1.0)]))
+        self.live.tracks[0]["name"] = "MASTER"
+        self.fails("is ambiguous", "params", "master", "limiter")
+        self.assertIn("Device On", self.ok("params", "main", "limiter")) if self.version >= "1.9" else None
+        self.live.tracks[0]["name"] = "Main"
+        self.fails("track 0", "params", "main", "limiter")
+
     def test_names(self):
         self.fails("is ambiguous", "params", "d", "0")         # Drum Bus, Pad and B-Delay
         self.fails("matches nothing", "params", "strings", "0")
@@ -313,7 +364,7 @@ class Script19(Shared):
         self.ok("backup", file)
         self.ok("set", "Kick", "Sampler", "O Volume=80 %", "Decay=900 ms")
         self.ok("set", "Kick", "Sampler", "Osc On=Off")
-        self.assertIn("2 changes; 1 parameters in the backup no longer exist", self.ok("diff", file))
+        self.assertIn("2 changes; 1 parameters in the backup are not in the same place", self.ok("diff", file))
         self.ok("restore", file)
         self.assertEqual(value(), before)
 

@@ -20,9 +20,9 @@ Change (each one is read back)
 
 Safety
   live.py undo                            revert the last set, mix or restore
-  live.py backup [FILE]                   save every exposed parameter
+  live.py backup [FILE]                   save every exposed parameter, the mixer and the device order
   live.py diff FILE                       compare the set with a backup
-  live.py restore FILE [--track T]        go back to the backup values
+  live.py restore FILE [--track T]        go back to the backup's device parameters (not the mixer)
   live.py learn TRACK DEVICE              measure any device through Live (1.9+, stopped; moves its controls)
   live.py raw COMMAND ['{"json": 1}']     send any Remote Script command
 
@@ -31,7 +31,7 @@ name for returns and "main" for the main track.
 "set" takes real values ("Threshold=-6 dB"): with script 1.9+, for any device; with
 older ones, when a measured scale exists. --raw takes Live's internal values (usually 0 to 1).
 """
-import argparse, gzip, json, math, os, re, select, socket, sys, time, zlib
+import argparse, difflib, gzip, json, math, os, re, select, socket, sys, time, zlib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -172,6 +172,12 @@ def find_track(key):
     if str(key).isdigit():
         tracks = [t for t in tracks if t["type"] == "track"]
     elif str(key).lower() in ("main", "master"):
+        same = [t for t in tracks[:-1] if t["name"].lower() == str(key).lower()]
+        if same:                                   # "Main" and "Master" are also names people give to tracks
+            other = "master" if str(key).lower() == "main" else "main"
+            places = ", ".join(f"{t['type']} {t['index']}" for t in same)
+            raise LiveError(f"'{key}' is ambiguous: it is the main track and also the name of {places}. "
+                            f"Use the index for a regular track, or '{other}' for the main track")
         return tracks[-1]
     return pick(tracks, key, "track")
 
@@ -713,6 +719,63 @@ def flat(s):
     return out
 
 
+def fader(v):
+    """Volume as Live shows it. Compared with Live 12.4: a straight line from -18 to 0 dB."""
+    return f"{(v - 0.85) * 40:.1f} dB" if v >= 0.4 - 1e-4 else "-inf dB" if v <= 0 else f"under -18 dB (internal {v:.4f})"
+
+
+def send_text(v):
+    if v < SENDS[0][0]:
+        return "-inf dB" if v <= 0 else f"under {SENDS[0][1]:g} dB"
+    (x0, a), (x1, b) = next((q for q in zip(SENDS, SENDS[1:]) if v <= q[1][0]), SENDS[-2:])
+    return f"{a + (b - a) * (v - x0) / (x1 - x0):.1f} dB"
+
+
+def pan_text(v):
+    side = round(abs(v) * 50)
+    return f"{side}{'L' if v < 0 else 'R'}" if side else "C"
+
+
+def by_name(s):
+    """Tracks by type and name, and by order for repeated names, because indices move."""
+    out = {}
+    for t in all_tracks(s):
+        nth = 0
+        while (t["type"], t["name"], nth) in out:
+            nth += 1
+        out[(t["type"], t["name"], nth)] = t
+    return out
+
+
+def other_differences(old, now, keep=None):
+    """What the parameters do not show: tracks, devices and the mixer. Compares only what both snapshots have."""
+    old, now, rows = by_name(old), by_name(now), []
+    if keep is not None:
+        old, now = ({k: t for k, t in s.items() if k[:2] == (keep["type"], keep["name"])} for s in (old, now))
+    rows += [f"{k[1]}: {k[0]} added" for k in now if k not in old]
+    rows += [f"{k[1]}: {k[0]} no longer exists" for k in old if k not in now]
+    for k, a in old.items():
+        b = now.get(k)
+        if b is None:
+            continue
+        x, y = ([d["name"] for d in t.get("devices", [])] for t in (a, b))
+        for op, i, j, m, n in difflib.SequenceMatcher(None, x, y, autojunk=False).get_opcodes():
+            if op != "equal":
+                rows += [f"{k[1]} › {name}: device removed or moved" for name in x[i:j]]
+                rows += [f"{k[1]} › {name}: device added or moved, now at position {m + r}" for r, name in enumerate(y[m:n])]
+        for field, label, text in (("volume", "Volume", fader), ("panning", "Pan", pan_text)):
+            if None not in (a.get(field), b.get(field)) and abs(a[field] - b[field]) > 1e-4:
+                rows.append(f"{k[1]} › Mixer › {label}: {text(a[field])} → {text(b[field])}")
+        for field in ("mute", "solo"):
+            if None not in (a.get(field), b.get(field)) and a[field] != b[field]:
+                rows.append(f"{k[1]} › Mixer › {field.capitalize()}: " + " → ".join("on" if t[field] else "off" for t in (a, b)))
+        sends = {q["name"]: q["value"] for q in b.get("sends") or []}
+        for q in a.get("sends") or []:
+            if q["name"] in sends and abs(q["value"] - sends[q["name"]]) > 1e-4:
+                rows.append(f"{k[1]} › Mixer › Send {q['name']}: {send_text(q['value'])} → {send_text(sends[q['name']])}")
+    return rows
+
+
 def cmd_backup(a):
     f = Path(a.file).expanduser() if a.file else HOME / "backups" / time.strftime("%Y%m%d-%H%M%S.json")
     if f.exists():
@@ -724,37 +787,50 @@ def cmd_backup(a):
 
 
 def differences(path, only=None):
-    old, now = flat(json.loads(Path(path).expanduser().read_text(encoding="utf-8"))), flat(snapshot(True))
+    before, after = json.loads(Path(path).expanduser().read_text(encoding="utf-8")), snapshot(True)
+    old, now, keep = flat(before), flat(after), None
     if only is not None:
         keep = find_track(only)
         old = {k: v for k, v in old.items() if (k[0], k[2]) == (keep["type"], keep["name"])}
     diff = [(k, v, now[k]) for k, v in old.items() if k in now and abs(v["value"] - now[k]["value"]) > 1e-4]
-    return diff, [k for k in old if k not in now]
+    return diff, [k for k in old if k not in now], other_differences(before, after, keep)
 
 
 def cmd_diff(a):
-    diff, missing = differences(a.file, a.track)
+    diff, missing, others = differences(a.file, a.track)
     classes = {(t["type"], t["index"], t["name"], d["index"], d["name"]): d.get("class_name")
                for t in all_tracks() for d in t.get("devices", [])} if diff else {}
     for k, o, n in diff:
         e = scale_entry(load_scale(k[4], classes.get(k[:3] + k[3:5])), k[6])
         f = (lambda v: to_display(e, v)) if e else (lambda v: f"{v:.4f}")
         print(f"  {k[2]} › {k[4]} › {k[6]}: {f(o['value'])} → {f(n['value'])}")
-    print(f"{len(diff)} changes" + (f"; {len(missing)} parameters in the backup no longer exist" if missing else ""))
+    for row in others:
+        print(f"  {row}")
+    print(f"{len(diff) + len(others)} changes" + (f"; {len(missing)} parameters in the backup are not in the same place, "
+                                                  "so they were not compared" if missing else ""))
 
 
 def cmd_restore(a):
-    diff, missing = differences(a.file, a.track)
+    diff, missing, others = differences(a.file, a.track)
     changes = [dict(type=k[0], track=k[1], track_name=k[2], device=k[3], device_name=k[4], index=n["index"], name=f"{k[4]} › {k[6]}",
                     old=n["value"], new=o["value"], min=n["min"], max=n["max"],
                     old_text=f"{n['value']:.4f}", new_text=f"{o['value']:.4f}") for k, o, n in diff]
     if a.dry_run or not changes:
-        print(f"{len(changes)} parameters to restore; {len(missing)} no longer exist")
+        print(f"{len(changes)} parameters to restore; {len(missing)} are not in the same place")
+        not_restored(others)
         return
     save_undo(changes)
     report(changes, write(changes))
     if missing and len(differences(a.file, a.track)[1]) < len(missing):
-        cmd_restore(a)                             # a switch brought controls back: restore those too
+        return cmd_restore(a)                      # a switch brought controls back: restore those too
+    not_restored(others)
+
+
+def not_restored(rows):
+    if rows:
+        print(f"Not restored, change by hand or with `mix` ({len(rows)}):")
+        for row in rows:
+            print(f"  {row}")
 
 
 # ── Building ───────────────────────────────────────────────────────────────
