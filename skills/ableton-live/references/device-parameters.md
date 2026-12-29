@@ -66,6 +66,8 @@ python3 SKILL/scripts/plugin_scale.py /Library/Audio/Plug-Ins/VST3/uaudio_pultec
 - **Plugins with many parameters (Neutron or Diva, for example).** Live exposes only `Device On` until the user adds
   controls: open the device in Live, press **Configure**, and click each control in the plugin window. After that
   they work like any other. `backup` and `diff` do not cover the rest: say so.
+- **`diff` compares, `restore` only writes parameters.** `diff` also shows volume, pan, sends, mute, solo, tracks and the
+  order of devices. `restore` lists what it left untouched, to change by hand or with `mix`.
 - **Controls that appear and disappear.** In Sampler, `Osc On` adds 23 controls and moves all the others. Every write
   checks that it reaches the right control, and `diff` compares by name. Read `params` again after such a switch.
 - **More than 128 parameters.** Live gives text only for the first 128 of a device. The rest work with a scale or `--raw`.

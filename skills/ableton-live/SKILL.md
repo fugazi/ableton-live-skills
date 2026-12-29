@@ -1,6 +1,6 @@
 ---
 name: ableton-live
-description: 'Controls an open Ableton Live set from any AI agent that can run shell commands: reads tracks and devices, sets plugin and device parameters in real units (dB, Hz, ms, ratio), adjusts the mixer, loads instruments and effects, writes MIDI clips, and verifies, compares or undoes every change. Use when the user mentions Ableton, Live, AbletonMCP, their set, a track, clip, drum bus, rack, return or master, or a plugin (compressor, EQ, reverb, synth, VST3, UAD) and wants to create, adjust, inspect, compare or undo something in the session, even if they do not name this skill. Also use when AbletonMCP fails or does not connect. Not for other DAWs, or for theory or buying advice without a set to work on. Keywords: Ableton Live, AbletonMCP, mixing, sound design, MIDI, drum bus, pista, mezcla, sintetizador, retorno, compresor.'
+description: 'Controls an open Ableton Live set from any AI agent that can run shell commands: creates tracks, sounds and MIDI clips, builds the arrangement, and helps to mix and master, setting devices, plugins and the mixer in real units (dB, Hz, ms, ratio), and verifies, compares or undoes every change. Use when the user mentions Ableton, Live, AbletonMCP, their set, a track, clip, drum bus, rack, return or master, or a plugin (compressor, EQ, reverb, synth, VST3, UAD) and wants to create, analyze, improve, arrange, mix, master, compare or undo something in the session, even if they do not name this skill. Also use when AbletonMCP fails or does not connect. Not for other DAWs, or for theory or buying advice without a set to work on. Keywords: Ableton Live, AbletonMCP, mixing, mastering, sound design, MIDI, pista, mezcla, máster, arreglo, compresor.'
 license: MIT
 ---
 
@@ -15,6 +15,7 @@ no MCP client. On Windows, use `python` or `py -3` if `python3` is not available
 ## When to Use
 
 - Set or read plugin and device parameters, racks' top-level macros, volume, pan, sends, mute and solo.
+- Analyze a part and propose improvements, or take a track from the first idea to the mix and the master.
 - Build a device chain, a bus, a new track with an instrument, a MIDI clip, or an Arrangement from clips.
 - Save, compare or restore the parameters of a set, or undo a change made here.
 - Read the automation of a saved set, and plan or verify a curve.
@@ -46,6 +47,7 @@ python3 SKILL/scripts/live.py mix       # levels, pan and sends of every track; 
 
 | Task | Use |
 |---|---|
+| "Analyze this", "what would you improve?", or making a whole track | Propose before changing: [workflow.md](references/workflow.md) |
 | Plugin or device parameters | `live.py params` / `set` (step 3) |
 | Volume, pan, sends, mute, solo; also returns and main | `live.py mix` (script 1.9+) |
 | Save, compare, go back | `live.py backup` / `diff` / `restore` / `undo` |
@@ -53,6 +55,7 @@ python3 SKILL/scripts/live.py mix       # levels, pan and sends of every track; 
 | Scenes, Arrangement, locators, anything else | `live.py raw COMMAND JSON`, or the AbletonMCP tools if your client has them |
 | Automation | `live.py automation FILE.als` reads it; to draw or verify it, read [automation.md](references/automation.md) |
 | Mix, bus and gain decisions; reading meters | [mixing.md](references/mixing.md) |
+| Premaster, mastering, export settings, measuring the file | [mastering.md](references/mastering.md) |
 | Something Live does not expose (gain reduction, levels in dB, hidden plugin knobs) | The plugin window; see "Looking at the screen" in [mixing.md](references/mixing.md) |
 
 Prefer these commands over mouse clicks: they are faster, exact and reversible.
@@ -113,9 +116,11 @@ In the user's language, with the units they see on screen and never internal val
 
 ## References
 
+- [workflow.md](references/workflow.md): when to propose, working on a copy, the stages of a track.
 - [capabilities.md](references/capabilities.md): what each Remote Script version can do, limits, raw commands.
 - [device-parameters.md](references/device-parameters.md): value formats, measuring any device, known traps.
 - [midi-arrangement.md](references/midi-arrangement.md): tracks, notes, clips, Arrangement and locators.
 - [automation.md](references/automation.md): reading it from the saved set, drawing it, verifying each point.
 - [mixing.md](references/mixing.md): gain staging, bus compression, fair A/B, meters and plugin windows.
+- [mastering.md](references/mastering.md): premaster level, export settings, DC offset, mastering chain, measuring the file.
 - [troubleshooting.md](references/troubleshooting.md): symptoms, causes and fixes.

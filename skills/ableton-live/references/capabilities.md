@@ -26,7 +26,7 @@ the uri from `live.py raw get_browser_items_at_path '{"path": "plugins/VST3"}'`.
 | Area | How |
 |---|---|
 | Volume in dB, pan, mute, sends; on tracks, returns and main | `live.py mix` |
-| Device parameters on returns, as Live shows them | `live.py params` / `set` with the return's name |
+| Device parameters on returns and main, as Live shows them | `live.py params` / `set` with the return's name, or `main` |
 | Browser search | `live.py find TEXT --category CATEGORY` |
 | Rename scenes | `raw get_structure`, then `raw edit_structure` with `action: rename_scene` |
 | Writing with a stale identifier | Rejected without changes; read again and repeat |
@@ -38,6 +38,8 @@ Limits:
 - Deletion is disabled by default in `~/.config/ableton-mcp/safety.json`. That is the user's safeguard, so do not
   change it on your own.
 - Each command takes about half a second. Group changes into one `live.py` call.
+- No version groups devices or saves a rack: the user does it in Live. After grouping, `map` shows only the rack, and
+  `diff` reports its devices as moved.
 - No version draws automation, edits warp markers or creates groups. Tell the user what to do by hand. For
   automation, `live.py automation` reads it from the saved set; see [automation.md](automation.md).
 - `set_track_routing` toward a group, from a track outside it, was seen reaching the sidechain input of a device in

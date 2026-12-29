@@ -5,6 +5,33 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-28
+
+### Added
+
+- **`diff` sees the whole mixer and the structure**: volume, pan, sends, mute, solo, and tracks or devices that were added,
+  moved or removed. Before, it could answer "0 changes" after a new device or a fader move. Existing backups work.
+- **Working method for the agent**: when to propose and when to act, trying ideas on a copy, and the stages of a track.
+- **Mastering guide**: premaster level, export settings, DC offset, a mastering set, and measuring the exported file.
+- `restore` lists what it does not restore: the mixer, tracks and devices.
+
+### Changed
+
+- The READMEs are rewritten around making a track, from the first sound to the master, and how the agent works with you.
+- The skill and plugin descriptions include arrangement, mixing and mastering.
+- `diff` counts every difference it lists, not only parameters, and says "not in the same place" for parameters of a
+  device that moved.
+
+### Fixed
+
+- A track named "Master" or "Main" was taken for the main track, so a change could land in the wrong place. The name is now
+  rejected as ambiguous, with the way to choose each one.
+- The guides did not mention that an imported song can arrive with Warp on and its ends cut, that devices already on the main
+  track can be adjusted, or that the script cannot group devices or save racks.
+
+The new `diff` was checked with the simulated Live and against backups of a real set, not with every kind of change on a
+real Live.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

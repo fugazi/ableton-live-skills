@@ -2,7 +2,8 @@
 
 # Ableton Live Skills
 
-**Tu agente de IA trabajando dentro de tu set de Ableton Live, en unidades reales y con cada cambio comprobado y reversible.**
+**Crea un track con tu agente de IA dentro de tu propio set de Ableton Live: desde el primer sonido hasta el arreglo, la
+mezcla y el máster.**
 
 [English](README.md) · [Primeros pasos (en inglés)](docs/getting-started.md) · [Cambios](CHANGELOG.md) · [Licencia MIT](LICENSE)
 
@@ -10,29 +11,65 @@
 
 ---
 
-Pide "un compresor a 4:1 con 30 ms de ataque" y el agente pone 4:1 y 30 ms, los vuelve a leer y te dice qué escuchar.
-No supone que 30 ms es "0.42".
+Este skill convierte a tu agente de IA en un compañero de estudio que trabaja en el set que tienes abierto. Lee tus pistas,
+propone ideas con valores concretos, aplica las que apruebas, comprueba cada cambio y te dice qué escuchar.
 
-El repositorio es **independiente de la herramienta**: un skill en el formato abierto
-[Agent Skills](https://agentskills.io) y scripts sencillos de Python. Funciona con Claude Code, Codex, Cursor, GitHub
-Copilot, Gemini CLI, OpenCode y cualquier otro agente que pueda **ejecutar comandos en el mismo computador
-donde está abierto Live**. El skill está escrito en inglés, pero el agente responde en tu idioma.
+Las decisiones musicales son tuyas. El agente se encarga de medir, preparar y revisar.
 
-## Qué hace
+- **Habla en tus unidades.** Pides un compresor a 4:1 con 30 ms de ataque y obtienes 4:1 y 30 ms, no "0.42".
+- **Comprueba su trabajo.** Vuelve a leer en Live cada valor que escribe.
+- **Puedes volver atrás.** Simulaciones, deshacer y respaldos que muestran qué cambió en el set.
 
-| Área | Ejemplos |
+Funciona con Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode y cualquier otro agente que pueda
+**ejecutar comandos en el computador donde está abierto Live**. Es un skill en el formato abierto
+[Agent Skills](https://agentskills.io), con scripts sencillos de Python. Está escrito en inglés, pero el agente te responde
+en tu idioma.
+
+## Del primer sonido al máster
+
+| Etapa | Qué hace el agente contigo | Pídele algo como |
+|---|---|---|
+| **1. Sonidos e ideas** | Crea pistas, carga instrumentos y efectos, escribe clips MIDI y da forma al sonido | "Crea un dub stab a contratiempo en Fa menor con Drift, y Echo al 45 % de feedback" |
+| **2. Mejorar un elemento** | Analiza una pista, propone cambios con sus motivos y prepara una copia para compararla con el original | "Analiza el pad y dime qué mejorarías" |
+| **3. Arreglo** | Planea las secciones con compases y minutos, las construye con tus clips y añade marcadores | "Propón una estructura de 7 minutos con estos clips" |
+| **4. Movimiento** | Lee la automatización del set guardado, sugiere curvas y te guía para dibujarlas y comprobarlas | "El break se siente estático. ¿Qué automatización ayudaría?" |
+| **5. Mezcla** | Revisa niveles, buses, compresión, envíos y espacio, una decisión a la vez | "Revisa el bus de batería y deja entre 1 y 2 dB de compresión" |
+| **6. Premáster** | Deja el nivel que pide un ingeniero, te da los ajustes de exportación y busca problemas en el archivo | "El ingeniero pide picos a -6 dB. Prepara el set" |
+| **7. Máster** | Te ayuda a montar y ajustar una cadena de mastering, comparar a igual volumen y medir el archivo exportado | "Prepara un máster cerca de -14 LUFS y compáralo con la mezcla" |
+
+Empieza en la etapa que quieras. También sirve para tareas rápidas: "baja el envío B del kick a -12 dB", "¿qué valores
+acepta este plugin?", "¿qué cambió desde el respaldo?" o "deshaz el último cambio".
+
+## Cómo trabaja contigo
+
+1. **Mira.** Lee el set abierto antes de opinar.
+2. **Propone.** Explica qué funciona ya, qué cambiaría, con qué valores y por qué. Todavía no ha cambiado nada.
+3. **Prueba en una copia.** Si está en juego un elemento que te gusta, duplica la pista y deja intacto el original.
+4. **Compara.** Escuchas las dos a un nivel parecido y decides. Que una suene más fuerte no la hace mejor.
+5. **Comprueba.** Vuelve a leer los valores, compara el set con el respaldo y te dice qué no pudo verificar.
+6. **Cierra.** Recibes un resumen corto, dos o tres cosas para escuchar y la perilla que corrige cada una.
+
+Si le pides algo pequeño y preciso, se salta la propuesta y lo hace.
+
+## Qué incluye
+
+| Área | Detalles |
 |---|---|
-| Parámetros en unidades reales | `"Ratio=4:1" "Attack=30 ms" "Thresh=-6 dB"` en cualquier dispositivo: los de Live, los de Max for Live y plugins |
-| Mezclador | Volumen en dB, paneo, envíos, mute y solo, en pistas, retornos y máster |
-| Crear | Pistas, instrumentos, efectos, clips MIDI con notas y Arrangement a partir de clips |
-| Automatización | Lista la automatización de un set guardado, con compás, minuto y valor, y te guía para dibujarla y comprobarla |
-| Seguridad | Simulación, relectura tras cada cambio, `undo`, `backup`, `diff`, `restore` |
-| Aprender dispositivos | Mide qué muestra cada control. Incluye escalas de 55 dispositivos de Live y 43 plugins |
+| Dispositivos | Los de Live, los de Max for Live y plugins, en dB, Hz, ms, ratios y porcentajes |
+| Dispositivos conocidos | Escalas medidas de 55 dispositivos de Live y 43 plugins. El agente puede aprender otros |
+| Mezclador | Volumen, paneo, envíos, mute y solo, en pistas, retornos y máster |
+| Creación | Pistas, instrumentos, efectos, clips MIDI con notas, Arrangement y marcadores |
+| Seguridad | `--dry-run`, relectura, `undo`, `backup`, `restore` y `diff` para parámetros, mezclador, pistas y dispositivos |
+| Guías para el agente | Método de trabajo, MIDI y arreglo, automatización, mezcla, mastering y solución de problemas |
 
-Lo que no puede hacer: oír tu música, dibujar automatización, editar marcadores de warp, crear grupos ni cargar
-dispositivos en retornos o en el máster. Los plugins grandes necesitan un paso tuyo: Live oculta sus controles hasta que
-pulsas **Configure** en el dispositivo y haces clic en los que quieras. Algunos plugins, a menudo en su
-versión AU, no le dan unidades a Live: usa la versión VST3 si existe. Tampoco guarda tu proyecto: eso siempre lo haces tú.
+## Lo que queda en tus manos
+
+- **Escuchar.** El agente no oye. Trabaja con números y con lo que tú le cuentas.
+- **Algunos pasos en Live.** Dibujar automatización, cambiar el Warp, agrupar dispositivos, guardar racks, exportar y
+  arrastrar dispositivos a los retornos o al máster. El agente te dice exactamente qué hacer y después puede ajustarlos.
+- **Los plugins grandes.** Live oculta sus controles hasta que pulsas **Configure** en el dispositivo y haces clic en los que
+  quieras. Si un plugin no muestra unidades, algo más común en AU, usa su versión VST3.
+- **Guardar.** Nada de esto guarda tu proyecto. Guárdalo antes de empezar y cada vez que te guste un cambio.
 
 ## Requisitos
 
@@ -41,13 +78,9 @@ versión AU, no le dan unidades a Live: usa la versión VST3 si existe. Tampoco 
 - Python 3.9 o posterior. No hace falta instalar paquetes.
 - Un agente de IA con acceso a una terminal. Los chats web y los entornos remotos no llegan a Live.
 
+¿Es tu primera vez? [Primeros pasos](docs/getting-started.md) (en inglés) va punto por punto, incluido AbletonMCP.
+
 ## Instalación
-
-**Cualquier agente**, con la [herramienta skills](https://github.com/vercel-labs/skills) (necesita Node.js):
-
-```bash
-npx skills add fugazi/ableton-live-skills --skill ableton-live --global
-```
 
 **Claude Code**, como plugin:
 
@@ -56,53 +89,57 @@ npx skills add fugazi/ableton-live-skills --skill ableton-live --global
 /plugin install ableton-live@fugazi-music-production
 ```
 
+**Cualquier agente**, con la [herramienta skills](https://github.com/vercel-labs/skills) (necesita Node.js):
+
+```bash
+npx skills add fugazi/ableton-live-skills --skill ableton-live --global
+```
+
 **A mano**: copia `skills/ableton-live/` en la carpeta de skills de tu agente.
 
-Guías por herramienta, en inglés: [Claude Code](docs/claude-code-setup.md), [Cursor](docs/cursor-setup.md),
-[GitHub Copilot](docs/copilot-setup.md) y [otros agentes](docs/other-agents-setup.md).
+Guías por herramienta, en inglés: [Claude Code](docs/claude-code-setup.md),
+[Cursor](docs/cursor-setup.md), [GitHub Copilot](docs/copilot-setup.md) y
+[Codex, Gemini CLI, OpenCode y otros](docs/other-agents-setup.md).
 
-## Pruébalo
+## Tu primera sesión
 
-Con un set abierto, pídele a tu agente:
+Abre un set y pídele, en tu idioma:
 
-- "¿Qué valores tiene ahora el compresor de mi bus de batería?"
-- "Baja el envío B del kick a -12 dB."
-- "Crea una pista con Drift y un stab a contratiempo de 4 compases en Fa menor, con Echo al 45 % de feedback."
-- "¿Qué valores acepta este plugin?"
-- "Aprende este plugin para poder ajustarlo en unidades reales."
-- "Deshaz el último cambio."
+1. "¿Qué pistas y dispositivos hay en mi set?"
+2. "Analiza el bajo y dime qué mejorarías, sin cambiar nada."
+3. "Hazlo en una copia para compararlo."
+4. "Prefiero el original. ¿Qué más probarías?"
 
-O usa el script directamente:
+## Usar el script directamente
+
+El agente usa un solo script, `live.py`. Tú también puedes usarlo:
 
 ```bash
 python3 skills/ableton-live/scripts/live.py status
 python3 skills/ableton-live/scripts/live.py map
-python3 skills/ableton-live/scripts/live.py set "Drum Bus" compressor "Ratio=4:1" --dry-run
 python3 skills/ableton-live/scripts/live.py params "Drum Bus" compressor --ranges
+python3 skills/ableton-live/scripts/live.py set "Drum Bus" compressor "Ratio=4:1" --dry-run
+python3 skills/ableton-live/scripts/live.py backup antes.json
+python3 skills/ableton-live/scripts/live.py diff antes.json
 python3 skills/ableton-live/scripts/live.py learn "Drum Bus" compressor
 ```
 
 `params --ranges` muestra qué valores acepta cada control. `learn` mide un dispositivo que aún no tiene escala: mueve
 los controles durante un minuto o más y luego los devuelve a su sitio, así que no lo uses mientras grabas o tocas en
-vivo.
+vivo. Para ver todos los comandos, usa `live.py --help`.
 
-## Qué se ha probado
-
-| Configuración | Estado |
-|---|---|
-| Live 12.4 en macOS, Remote Script 1.9.0 | Todos los comandos probados en sets reales |
-| Live 12.4 en macOS, Remote Script 1.7.1 | Lectura, parámetros, deshacer y copias probados en un set real |
-| Scripts de Python en macOS, Linux y Windows | Cubiertos por pruebas automáticas con un Live simulado |
-| Live en Windows, Live 11 | Debería funcionar; sin probar. Se agradecen reportes |
-| Medir dispositivos | A través de Live en cualquier sistema; archivos VST3 sin abrir Live, solo en macOS |
-
-Es una versión 0.x: los comandos aún pueden cambiar. Guarda tu proyecto antes de dejar que un agente trabaje en él.
+Es una versión 0.x: los comandos aún pueden cambiar.
 
 ## Privacidad
 
 Los scripts solo hablan con `127.0.0.1` y no envían nada a internet. Tu agente sí envía lo que lee (nombres de
 pistas, clips y dispositivos, y valores) a su proveedor de IA, como todo lo demás de una conversación. AbletonMCP es
 un proyecto aparte: su servidor MCP, que este skill no necesita ni inicia, tiene su propia configuración de telemetría.
+
+## Contribuir
+
+Lo más útil son escalas medidas de más plugins e ideas de tu propia forma de producir. Mira
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licencia y marcas
 
