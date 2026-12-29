@@ -2,7 +2,8 @@
 
 # Ableton Live Skills
 
-**Let your AI agent work inside your Ableton Live set, in real units, with every change checked and reversible.**
+**Make a track with your AI agent inside your own Ableton Live set: from the first sound to the arrangement, the mix and
+the master.**
 
 [Español](README.es.md) · [Getting started](docs/getting-started.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
 
@@ -10,29 +11,64 @@
 
 ---
 
-Ask for "a glue compressor at 4:1 with 30 ms of attack" and the agent sets 4:1 and 30 ms, reads them back, and tells
-you what to listen for. It does not guess that 30 ms is "0.42".
+This skill turns your AI agent into a studio partner that works in the set you have open. It reads your tracks, proposes
+ideas with concrete values, applies the ones you approve, checks each change and tells you what to listen for.
 
-This repository is **tool-agnostic**: one skill in the open [Agent Skills](https://agentskills.io) format, plus plain
-Python scripts. It works with Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode and any other
-agent that can **run shell commands on the computer where Live is open**.
+You make the musical decisions. The agent does the measuring, the setting up and the double-checking.
 
-## What it does
+- **It speaks your units.** Ask for a compressor at 4:1 with 30 ms of attack and you get 4:1 and 30 ms, not "0.42".
+- **It checks its work.** Every value is read back from Live after it is written.
+- **You can go back.** Dry runs, undo, and backups that show what changed in the set.
 
-| Area | Examples |
+It works with Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode and any other agent that can
+**run commands on the computer where Live is open**. It is one skill in the open [Agent Skills](https://agentskills.io)
+format, plus plain Python scripts.
+
+## From the first sound to the master
+
+| Stage | What the agent does with you | Ask for something like |
+|---|---|---|
+| **1. Sounds and ideas** | Creates tracks, loads instruments and effects, writes MIDI clips and shapes the sound | "Create an offbeat dub stab in F minor with Drift, and Echo at 45 % feedback" |
+| **2. Improving a part** | Analyzes a track, proposes changes with reasons, and prepares a copy to compare with the original | "Analyze the pad and tell me what you would improve" |
+| **3. Arrangement** | Plans the sections with bars and minutes, then builds them from your clips and adds locators | "Propose a 7-minute structure with these clips" |
+| **4. Movement** | Reads the automation of the saved set, suggests curves, and guides you to draw and verify them | "The break feels static. Which automation would help?" |
+| **5. Mix** | Reviews levels, buses, compression, sends and space, one decision at a time | "Review the drum bus and leave 1 to 2 dB of compression" |
+| **6. Premaster** | Sets the level an engineer asks for, gives you the export settings, and looks for problems in the file | "The engineer wants peaks at -6 dB. Get the set ready" |
+| **7. Master** | Helps you build and adjust a mastering chain, compare at equal volume, and measure the exported file | "Prepare a master around -14 LUFS and compare it with the mix" |
+
+Start at any stage. You can also use it only for quick jobs: "lower send B on the kick to -12 dB", "which values does this
+plugin accept?", "what changed since the backup?" or "undo the last change".
+
+## How it works with you
+
+1. **Look.** It reads the open set before saying anything.
+2. **Propose.** It explains what already works, what it would change, with which values and why. Nothing has changed yet.
+3. **Try it on a copy.** When a part you like is at stake, it duplicates the track and leaves the original untouched.
+4. **Compare.** You listen to both at a similar level and decide. Louder should not win only because it is louder.
+5. **Verify.** It reads the values back, compares the set with the backup and reports what it could not check.
+6. **Close.** You get a short summary, two or three things to listen for, and the knob that corrects each one.
+
+For a small, precise request it skips the proposal and just does it.
+
+## What is included
+
+| Area | Details |
 |---|---|
-| Parameters in real units | `"Ratio=4:1" "Attack=30 ms" "Thresh=-6 dB"` on any device: Live's own, Max for Live and plugins |
-| Mixer | Volume in dB, pan, sends, mute and solo, on tracks, returns and main |
-| Building | New tracks, instruments, effects, MIDI clips with notes, Arrangement from clips |
-| Automation | Lists the automation of a saved set, with bar, minute and value, and guides you to draw and verify it |
-| Premaster and master | Guides you through levels, export settings and measuring the final file |
-| Safety | Dry run, read-back after every write, `undo`, `backup`, `diff`, `restore` |
-| Learning devices | Measures what each control shows. Scales for 55 Live devices and 43 plugins are included |
+| Devices | Live's own, Max for Live and plugins, in dB, Hz, ms, ratios and percentages |
+| Known devices | Measured scales for 55 Live devices and 43 plugins. The agent can learn others |
+| Mixer | Volume, pan, sends, mute and solo, on tracks, returns and main |
+| Building | Tracks, instruments, effects, MIDI clips with notes, Arrangement and locators |
+| Safety | `--dry-run`, read-back, `undo`, `backup`, `restore`, and `diff` for parameters, mixer, tracks and devices |
+| Guides for the agent | Working method, MIDI and arrangement, automation, mixing, mastering, and solving problems |
 
-What it cannot do: hear your music, draw automation, edit warp markers, create groups, or load devices on returns or
-main. Large plugins need one step from you: Live hides their controls until you press **Configure** on the device and
-click the ones you want. Some plugins, often in their AU version, give Live no units: use the VST3 version when there is
-one. It does not save your project either; that is always up to you.
+## What stays in your hands
+
+- **Listening.** The agent cannot hear. It works with numbers and with what you tell it.
+- **A few steps in Live.** Drawing automation, changing Warp, grouping devices, saving racks, exporting, and dragging
+  devices to returns or to the main track. The agent tells you exactly what to do, and can adjust those devices afterwards.
+- **Large plugins.** Live hides their controls until you press **Configure** on the device and click the ones you want. If a
+  plugin gives no units, which happens more in AU, use its VST3 version.
+- **Saving.** Nothing here saves your project. Save it before you start and whenever you like a change.
 
 ## Requirements
 
@@ -45,12 +81,6 @@ New to this? [Getting started](docs/getting-started.md) goes step by step, inclu
 
 ## Install
 
-**Any agent**, with the [skills CLI](https://github.com/vercel-labs/skills) (needs Node.js):
-
-```bash
-npx skills add fugazi/ableton-live-skills --skill ableton-live --global
-```
-
 **Claude Code**, as a plugin:
 
 ```text
@@ -58,50 +88,45 @@ npx skills add fugazi/ableton-live-skills --skill ableton-live --global
 /plugin install ableton-live@fugazi-music-production
 ```
 
+**Any agent**, with the [skills CLI](https://github.com/vercel-labs/skills) (needs Node.js):
+
+```bash
+npx skills add fugazi/ableton-live-skills --skill ableton-live --global
+```
+
 **By hand**: copy `skills/ableton-live/` into your agent's skills folder.
 
-| Tool | Guide |
-|---|---|
-| Claude Code | [docs/claude-code-setup.md](docs/claude-code-setup.md) |
-| Cursor | [docs/cursor-setup.md](docs/cursor-setup.md) |
-| GitHub Copilot | [docs/copilot-setup.md](docs/copilot-setup.md) |
-| Codex, Gemini CLI, OpenCode and others | [docs/other-agents-setup.md](docs/other-agents-setup.md) |
+Guides for each tool: [Claude Code](docs/claude-code-setup.md), [Cursor](docs/cursor-setup.md),
+[GitHub Copilot](docs/copilot-setup.md), and [Codex, Gemini CLI, OpenCode and others](docs/other-agents-setup.md).
 
-## Try it
+## Your first session
 
-With a set open, ask your agent in any language:
+Open a set and ask, in any language:
 
-- "What does the compressor on my drum bus have right now?"
-- "Lower send B on the kick to -12 dB."
-- "Create a track with Drift and a 4-bar offbeat stab in F minor, with Echo at 45 % feedback."
-- "Which values does this plugin accept?"
-- "Learn this plugin so you can set it in real units."
-- "Undo the last change."
+1. "What tracks and devices are in my set?"
+2. "Analyze the bass and tell me what you would improve, without changing anything."
+3. "Do it on a copy so I can compare."
+4. "I prefer the original. What else would you try?"
 
-Or use the script directly:
+## Using the script directly
+
+The agent uses one script, `live.py`. You can use it too:
 
 ```bash
 python3 skills/ableton-live/scripts/live.py status
 python3 skills/ableton-live/scripts/live.py map
-python3 skills/ableton-live/scripts/live.py set "Drum Bus" compressor "Ratio=4:1" --dry-run
 python3 skills/ableton-live/scripts/live.py params "Drum Bus" compressor --ranges
+python3 skills/ableton-live/scripts/live.py set "Drum Bus" compressor "Ratio=4:1" --dry-run
+python3 skills/ableton-live/scripts/live.py backup before.json
+python3 skills/ableton-live/scripts/live.py diff before.json
 python3 skills/ableton-live/scripts/live.py learn "Drum Bus" compressor
 ```
 
 `params --ranges` lists what each control accepts. `learn` measures a device that has no scale yet: it moves the
-controls for a minute or more and then puts them back, so do not run it while recording or performing.
+controls for a minute or more and then puts them back, so do not run it while recording or performing. For every
+command, use `live.py --help`.
 
-## What has been tested
-
-| Setup | Status |
-|---|---|
-| Live 12.4 on macOS, Remote Script 1.9.0 | All commands tested on real sets |
-| Live 12.4 on macOS, Remote Script 1.7.1 | Reading, parameters, undo and backup tested on a real set |
-| Python scripts on macOS, Linux and Windows | Covered by automated tests with a simulated Live |
-| Live on Windows, Live 11 | Should work; not tested. Reports are welcome |
-| Measuring devices | Through Live on any system; VST3 files without opening Live, on macOS only |
-
-This is version 0.x: commands may still change. Save your project before letting any agent work on it.
+This is version 0.x: commands may still change.
 
 ## Privacy
 
@@ -111,7 +136,7 @@ is a separate project: its MCP server, which this skill does not need or start, 
 
 ## Contributing
 
-Measured scales for more plugins and reports from Windows are the most useful contributions. See
+Measured scales for more plugins, and ideas from your own way of producing, are the most useful contributions. See
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License and trademarks

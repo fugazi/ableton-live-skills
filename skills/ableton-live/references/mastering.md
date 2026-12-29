@@ -2,8 +2,8 @@
 
 # Premaster and master
 
-Starting points, not a recipe. This workflow was followed from start to finish on one electronic track, in Live 12.4 on
-macOS. Adapt the numbers to the music, and let the user judge the sound.
+Starting points, not a recipe. This workflow was followed from start to finish on one electronic track, in Live 12.4.
+Adapt the numbers to the music, and let the user judge the sound.
 
 ## Contents
 

@@ -1,6 +1,6 @@
 {
   "name": "ableton-live",
-  "description": "Control Ableton Live from your AI agent: plugin and device parameters in real units, mixer, instruments, MIDI clips, with every change verified and reversible. Needs AbletonMCP's Remote Script. Unofficial.",
+  "description": "Make tracks with your AI agent inside your own Ableton Live set: sounds, MIDI clips, arrangement, mix and master, in real units and with every change verified. Needs AbletonMCP's Remote Script. Unofficial.",
   "version": "0.4.0",
   "author": {
     "name": "Douglas Urrea Ocampo"
@@ -8,5 +8,5 @@
   "homepage": "https://douglasfugazi.co",
   "repository": "https://github.com/fugazi/ableton-live-skills",
   "license": "MIT",
-  "keywords": ["ableton", "ableton-live", "ableton-mcp", "music-production", "mixing", "midi", "daw", "vst3", "skills"]
+  "keywords": ["ableton", "ableton-live", "ableton-mcp", "music-production", "sound-design", "arrangement", "mixing", "mastering", "midi", "daw", "vst3", "skills"]
 }

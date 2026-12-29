@@ -11,11 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`diff` sees the whole mixer and the structure**: volume, pan, sends, mute, solo, and tracks or devices that were added,
   moved or removed. Before, it could answer "0 changes" after a new device or a fader move. Existing backups work.
+- **Working method for the agent**: when to propose and when to act, trying ideas on a copy, and the stages of a track.
 - **Mastering guide**: premaster level, export settings, DC offset, a mastering set, and measuring the exported file.
 - `restore` lists what it does not restore: the mixer, tracks and devices.
 
 ### Changed
 
+- The READMEs are rewritten around making a track, from the first sound to the master, and how the agent works with you.
+- The skill and plugin descriptions include arrangement, mixing and mastering.
 - `diff` counts every difference it lists, not only parameters, and says "not in the same place" for parameters of a
   device that moved.
 
