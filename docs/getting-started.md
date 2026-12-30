@@ -50,7 +50,8 @@ change, and "undo the last change".
 ## Permissions
 
 Your agent will probably ask before running `live.py`. Reading commands (`status`, `map`, `params`, `find`, `automation`,
-`diff`, and `mix` without values) change nothing in the set. The rest do: read what it proposes, or ask for `--dry-run` first.
+`diff`, `mix` without values, and everything in `wav.py`) change nothing in the set. `listen` only
+plays and stops. The rest do change it: read what it proposes, or ask for `--dry-run` first.
 
 Agents that run commands in a sandbox may need permission to reach `127.0.0.1:9877` and to write in
 `~/.ableton-live-skill/`, where scales, backups and undo data are kept.

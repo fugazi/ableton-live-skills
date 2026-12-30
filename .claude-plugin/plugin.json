@@ -1,7 +1,7 @@
 {
   "name": "ableton-live",
   "description": "Make tracks with your AI agent inside your own Ableton Live set: sounds, MIDI clips, arrangement, mix and master, in real units and with every change verified. Needs AbletonMCP's Remote Script. Unofficial.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "author": {
     "name": "Douglas Urrea Ocampo"
   },

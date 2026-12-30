@@ -61,8 +61,12 @@ Work in a separate set, with the premaster on **two audio tracks**: one with the
   [midi-arrangement.md](midi-arrangement.md).
 - Do not name a track "Master" or "Main": the name is ambiguous with the main track.
 - A usual order: gain and DC filter, low cut around 20 Hz, gentle bus compression (about 1 dB), color, limiter, meter.
+- Match the **loudness** that enters the chain, not only the peak. Two premasters with the same peak can differ by several
+  LU, and a saved chain then compresses and saturates more or less than it did before.
 - Set the level going into each analog model first. Reach the loudness in small steps shared between saturation and
   limiter, and watch the limiter's gain reduction in the loudest section: a few dB at most.
+- For a final correction of 1 or 2 LU, the Drive of the last saturator is close to one for one: 1 dB less gave about 1 LU
+  less, and the limiter worked less. Export and measure again: a section does not give the loudness of the whole song.
 - A true peak limiter with its ceiling near -1 dB leaves room for the conversion to MP3 or AAC.
 - Match the level before comparing. A master 8 dB louder always seems better: lower it by the difference in LUFS.
 - Before the export, undo what you did to compare: solo, mute and faders.
@@ -73,17 +77,21 @@ input, in that order.
 
 ## Measuring the file
 
-A section measured in Live is not the loudness of the song. Measure the exported file, whole. With ffmpeg installed:
+A section measured in Live is not the loudness of the song. Measure the exported file, whole:
 
 ```bash
-ffmpeg -hide_banner -nostats -i "master.wav" -af ebur128=peak=true:framelog=quiet -f null -
+python3 SKILL/scripts/wav.py "master.wav" --bpm 120 --sections 1,17,49,81 --against "premaster.wav"
 ```
 
-It prints integrated loudness (LUFS), range (LRA) and true peak. Also check:
+It only reads the files, and needs no Live. Loudness, true peak, range and tone need ffmpeg installed; without it, the rest
+is measured and the output says what is missing. Without `--sections`, there is a row for every 16 bars. Look at:
 
+- **Format and length**: the bit depth that was asked for, and the number of bars of the song.
+- **True peak and DC offset**: below the ceiling, and below -60 dB.
 - **Sections**: all should rise by a similar amount. If the quiet ones rise much more, the master has lost dynamics.
-- **Mono**: the loudness lost when both channels are added. More than 1 or 2 dB deserves a look at the wide tracks.
-- **Tone**: the balance by bands against the premaster. A change nobody decided deserves an explanation.
+- **Mono**: the level lost when both channels are added. More than 1 or 2 dB deserves a look at the wide tracks.
+- **Tone**: the balance by bands against the premaster, once the difference in loudness is removed. A change
+  nobody decided deserves an explanation.
 - **Ending**: the tail fades to silence and is not cut.
 
 Report what was measured and what was estimated, and ask the user to listen on more than one system.

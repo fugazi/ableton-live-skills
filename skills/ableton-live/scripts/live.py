@@ -6,10 +6,11 @@ Indices start at 0.
 
 Read
   live.py status                          script version, tempo, transport
-  live.py map [--json]                    tracks, devices, clips, returns and main
+  live.py map [--racks] [--json]          tracks, devices, clips, returns and main
   live.py params TRACK DEVICE [--ranges]  parameter values in real units, and what each accepts
   live.py find TEXT --category CAT        search Live's browser (1.9+)
   live.py automation FILE.als [--track T]  Arrangement automation in a saved set (Live not needed)
+  live.py listen [--bars 4] [--at BAR]    play, read every track's meters and stop (1.9+)
 
 Change (each one is read back)
   live.py set TRACK DEVICE "Name=Value"…  set parameters
@@ -27,11 +28,12 @@ Safety
   live.py raw COMMAND ['{"json": 1}']     send any Remote Script command
 
 TRACK and DEVICE take an index or a name (a unique part is enough). Use a return's
-name for returns and "main" for the main track.
+name for returns and "main" for the main track. A device inside a rack takes its name, or
+the path that "map" shows: 0/1/2 is device 2, in chain 1, of the rack at position 0.
 "set" takes real values ("Threshold=-6 dB"): with script 1.9+, for any device; with
 older ones, when a measured scale exists. --raw takes Live's internal values (usually 0 to 1).
 """
-import argparse, difflib, gzip, json, math, os, re, select, socket, sys, time, zlib
+import argparse, difflib, gzip, json, math, os, re, select, signal, socket, sys, time, zlib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -182,27 +184,66 @@ def find_track(key):
     return pick(tracks, key, "track")
 
 
+def with_racks(devices, path=(), racks=()):
+    """Every device and, after each rack, the ones inside. `at` is the position: device, or device, chain, device..."""
+    for d in devices:
+        here = path + (d["index"],)
+        yield dict(d, at=here, racks=racks)
+        for c in d.get("chains") or []:            # the return chains of a rack cannot be addressed: "r0"
+            n = c["index"] if c.get("kind", "chains") == "chains" else f"r{c['index']}"
+            yield from with_racks(c.get("devices") or [], here + (n,), racks + (d["name"],))
+
+
+def slashes(at):
+    return "/".join(map(str, at))
+
+
+def full_name(d):
+    return " › ".join(d["racks"] + (d["name"],))
+
+
 def locate(track, device):
-    t = find_track(track)
-    return t, pick(t.get("devices", []), device, "device")
+    """The outer devices come first, so a name keeps its meaning when a rack holds another one like it."""
+    t, key = find_track(track), str(device).lower()
+    devices = [d for d in with_racks(t.get("devices", [])) if not any(str(n).startswith("r") for n in d["at"])]
+    if re.fullmatch(r"\d+(/\d+/\d+)*", key):
+        hits = [d for d in devices if slashes(d["at"]) == key]
+        if not hits:
+            raise LiveError(f"No device at {key}. Positions: "
+                            + (", ".join(f"{slashes(d['at'])}:{d['name']}" for d in devices) or "none"))
+        return t, hits[0]
+    for match in (key.__eq__, lambda name: key in name):
+        for inner in (False, True):
+            hits = [d for d in devices if bool(d["racks"]) == inner and match(d["name"].lower())]
+            if len(hits) == 1:
+                return t, hits[0]
+            if hits:
+                raise LiveError(f"'{device}' is ambiguous as a device. Use the position: "
+                                + ", ".join(f"{slashes(d['at'])}:{full_name(d)}" for d in hits))
+    raise LiveError(f"'{device}' matches nothing as a device. Options: "
+                    + (", ".join(f"{slashes(d['at'])}:{d['name']}" for d in devices) or "none"))
 
 
-def read_params(kind, track, device):
+def read_params(kind, track, at):
     """Device parameters. With 1.9+, each one has the text Live shows and the ids to write it."""
     if not has("get_device_chain"):
-        if kind != "track":
-            need("get_device_chain", "Editing returns or main")
-        return call("get_device_parameters", track_index=track, device_index=device)["device"]["parameters"]
+        if kind != "track" or len(at) > 1:
+            need("get_device_chain", "Editing returns or main" if kind != "track" else "Reaching devices inside a rack")
+        return call("get_device_parameters", track_index=track, device_index=at[0])["device"]["parameters"]
     chain = call("get_device_chain", track_type=kind, track_index=track)
-    d = next((d for d in chain["devices"] if d.get("device_path") == [device]), None)
-    if d is None:
-        raise LiveError("Live did not return the parameters of this device")
+    d = {"devices": chain["devices"]}
+    for i, n in enumerate(at):
+        rows, key = (d.get("devices"), "device_path") if i % 2 == 0 else (d.get("chains"), "chain_index")
+        d = next((x for x in rows or [] if x.get(key) == (list(at[:i + 1]) if i % 2 == 0 else n)), None)
+        if d is None:
+            raise LiveError("Live did not return the parameters of this device"
+                            + (" (it is too deep, or the track has too many devices)" if len(at) > 1 else ""))
     ids = dict(track_type=kind, track_index=track, target_id=chain["target_id"],
                device_path=d["device_path"], device_id=d["target_id"])
     params = [dict(p, index=p["parameter_index"], ids=dict(ids, parameter_index=p["parameter_index"],
                                                            parameter_id=p["parameter_id"])) for p in d["parameters"]]
-    if d.get("parameters_truncated") and kind == "track":     # Live's text covers the first 128
-        full = call("get_device_parameters", track_index=track, device_index=device)["device"]["parameters"]
+    if d.get("parameters_truncated") and kind == "track" and len(at) == 1:     # Live's text covers the first 128
+        full = call("get_device_parameters", track_index=track, device_index=at[0])["device"]["parameters"]
         params += full[len(params):]
     return params
 
@@ -340,6 +381,13 @@ def cmd_status(a):
           f"{s['return_track_count']} returns · {'playing' if s['is_playing'] else 'stopped'}")
 
 
+def rack_summary(d):
+    names = [x["name"] for x in with_racks(d.get("chains") and [d] or [])][1:]
+    if not names:
+        return ""
+    return f"  (rack: {', '.join(names)})" if len(names) <= 10 else f"  (rack with {len(names)} devices: see map --racks)"
+
+
 def cmd_map(a):
     s = snapshot()
     if a.json:
@@ -349,8 +397,9 @@ def cmd_map(a):
         flags = "".join(c for c, k in (("M", "mute"), ("S", "solo"), ("R", "arm")) if t.get(k))
         clips = [c["index"] for c in t.get("clip_slots", []) if c.get("has_clip")]
         print(f"{tag} {t.get('name') or 'Main'}" + (f" [{flags}]" if flags else "") + (f"  clips:{clips}" if clips else ""))
-        for d in t.get("devices", []):
-            print(f"      {d['index']} {d['name']}")
+        for d in with_racks(t.get("devices", [])) if a.racks else t.get("devices", []):
+            inside = "" if a.racks else rack_summary(d)
+            print(f"      {'  ' * len(d.get('racks', ()))}{slashes(d.get('at', (d['index'],)))} {d['name']}{inside}")
     for t in s["tracks"]:
         line(f"{t['index']:>3}", t)
     for t in s.get("return_tracks", []):
@@ -362,9 +411,9 @@ def cmd_map(a):
 def cmd_params(a):
     t, d = locate(a.track, a.device)
     scale = load_scale(a.scale or d["name"], d.get("class_name"))
-    params = read_params(t["type"], t["index"], d["index"])
+    params = read_params(t["type"], t["index"], d["at"])
     note = "" if scale or "display" in params[0] else "  (no scale: internal values)"
-    print(f"{t['index']} {t['name']} › {d['index']} {d['name']}{note}")
+    print(f"{t['index']} {t['name']} › {slashes(d['at'])} {full_name(d)}{note}")
     for p in params:
         e = scale_entry(scale, p["name"])
         text = to_display(e, p["value"]) if e and scale_decides(scale, p) else p.get("display") or f"[{p['min']:g}..{p['max']:g}]"
@@ -433,9 +482,14 @@ def seek(c, known):
     call("set_device_parameter_value", value=best[1] if best else c["old"], **c["ids"])
 
 
+def position(c):
+    """Undo files hold a number for an outer device, and a list for one inside a rack."""
+    return tuple(c["device"]) if isinstance(c["device"], (list, tuple)) else (c["device"],)
+
+
 def write(changes, nudge=False):
     """Write, then read back. Returns the failures; the write's own answer is not trusted."""
-    place = lambda c: (c.get("type", "track"), c["track"], c["device"])
+    place = lambda c: (c.get("type", "track"), c["track"], position(c))
     label = lambda c: c["name"].split(" › ")[-1]
     seen = {}
 
@@ -450,13 +504,13 @@ def write(changes, nudge=False):
             p = find(c, fresh)
             if p is None:
                 continue
-            plain = dict(track_index=c["track"], device_index=c["device"], parameter_index=p["index"], value=value)
+            plain = dict(track_index=c["track"], device_index=position(c)[0], parameter_index=p["index"], value=value)
             if "ids" not in p:
                 return call("set_device_parameter", **plain)
             try:
                 return call("set_device_parameter_value", value=value, **p["ids"])
             except LiveError as e:
-                if "mismatch" in str(e) and place(c)[0] == "track":     # the plugin rounds the value
+                if "mismatch" in str(e) and place(c)[0] == "track" and len(position(c)) == 1:     # the plugin rounds the value
                     return call("set_device_parameter", **plain)
                 if fresh:
                     c["why"] = str(e)
@@ -521,13 +575,15 @@ def cmd_set(a):
     scale = None if a.raw else load_scale(a.scale or d["name"], d.get("class_name"))
     if not a.raw and not scale and not has("set_device_parameter_value"):
         raise LiveError(f"No scale for '{d['name']}'. Measure it with plugin_scale.py (VST3) or use --raw.")
-    params = read_params(t["type"], t["index"], d["index"])
+    params = read_params(t["type"], t["index"], d["at"])
     changes = []
     for item in a.values:
         name, sep, val = item.partition("=")
         if not sep:
             raise LiveError(f"Missing '=' in '{item}'")
         p = pick(params, name.strip(), "parameter")
+        if p.get("is_enabled") is False:
+            raise LiveError(f"Live has '{p['name']}' disabled. In a rack, that means a macro controls it: move the macro")
         e, extra = scale_entry(scale, p["name"]), {}
         if a.raw:
             try:
@@ -550,11 +606,11 @@ def cmd_set(a):
             raise LiveError(f"There is no text for '{p['name']}'; use --raw in a separate call")
         show = lambda v, e=e, p=p: (
             to_display(e, v) if e and scale_decides(scale, p) else p.get("display") or f"{v:.4f}").strip()
-        changes.append(dict(extra, type=t["type"], track=t["index"], device=d["index"], index=p["index"], name=p["name"],
+        changes.append(dict(extra, type=t["type"], track=t["index"], device=d["at"], index=p["index"], name=p["name"],
                             track_name=t["name"], device_name=d["name"], old=p["value"], new=new,
                             min=p["min"], max=p["max"], steps=e["steps"] if e else 0,
                             old_text=show(p["value"]), new_text=val.strip()))
-    print(f"{t['name']} › {d['name']}" + ("  (dry run)" if a.dry_run else ""))
+    print(f"{t['name']} › {full_name(d)}" + ("  (dry run)" if a.dry_run else ""))
     if a.dry_run:
         for c in changes:
             print(f"  · {c['name']}: {c['old_text']} → {c['new_text']}"
@@ -682,7 +738,7 @@ def check_same_device(changes):
     tracks = {(t["type"], t["index"]): t for t in all_tracks()}
     for c in changes:
         t = tracks.get((c.get("type", "track"), c["track"]), {})
-        d = next((d for d in t.get("devices", []) if d["index"] == c["device"]), {})
+        d = next((d for d in with_racks(t.get("devices", [])) if d["at"] == position(c)), {})
         if (t.get("name"), d.get("name")) != (c["track_name"], c["device_name"]):
             raise LiveError(f"The set changed: '{c['track_name']} › {c['device_name']}' is no longer in place. "
                             "Nothing was written.")
@@ -709,9 +765,9 @@ def flat(s):
     """Every parameter, by name and, for repeated names, by order: positions can change (see spot)."""
     out = {}
     for t in all_tracks(s):
-        for d in t.get("devices", []):
+        for d in with_racks(t.get("devices", [])):
             for p in d.get("parameters", []):
-                key = (t["type"], t["index"], t["name"], d["index"], d["name"])
+                key = (t["type"], t["index"], t["name"], d["at"], full_name(d))
                 nth = 0
                 while key + (nth, p["name"]) in out:
                     nth += 1
@@ -758,11 +814,14 @@ def other_differences(old, now, keep=None):
         b = now.get(k)
         if b is None:
             continue
-        x, y = ([d["name"] for d in t.get("devices", [])] for t in (a, b))
+        was, are = (list(with_racks(t.get("devices", []))) for t in (a, b))
+        x, y = ([full_name(d) for d in group] for group in (was, are))
         for op, i, j, m, n in difflib.SequenceMatcher(None, x, y, autojunk=False).get_opcodes():
             if op != "equal":
-                rows += [f"{k[1]} › {name}: device removed or moved" for name in x[i:j]]
-                rows += [f"{k[1]} › {name}: device added or moved, now at position {m + r}" for r, name in enumerate(y[m:n])]
+                outer = lambda group: [d for d in group if not any(d["at"][:len(o["at"])] == o["at"] != d["at"] for o in group)]
+                rows += [f"{k[1]} › {full_name(d)}: device removed or moved" for d in outer(was[i:j])]
+                rows += [f"{k[1]} › {full_name(d)}: device added or moved, now at position {slashes(d['at'])}"
+                         for d in outer(are[m:n])]
         for field, label, text in (("volume", "Volume", fader), ("panning", "Pan", pan_text)):
             if None not in (a.get(field), b.get(field)) and abs(a[field] - b[field]) > 1e-4:
                 rows.append(f"{k[1]} › Mixer › {label}: {text(a[field])} → {text(b[field])}")
@@ -773,6 +832,22 @@ def other_differences(old, now, keep=None):
         for q in a.get("sends") or []:
             if q["name"] in sends and abs(q["value"] - sends[q["name"]]) > 1e-4:
                 rows.append(f"{k[1]} › Mixer › Send {q['name']}: {send_text(q['value'])} → {send_text(sends[q['name']])}")
+        rows += chain_differences(k[1], was, are)
+    return rows
+
+
+def chain_differences(track, was, are):
+    """The mixer of each rack chain, for racks that are still in the same place."""
+    rows, now = [], {(d["at"], d["name"]): d for d in are}
+    for d in was:
+        after = now.get((d["at"], d["name"]), {}).get("chains") or []
+        for c, e in zip(d.get("chains") or [], after if len(after) == len(d.get("chains") or []) else []):
+            for field in ("volume", "panning", "mute", "solo"):
+                if None in (c.get(field), e.get(field)) or abs(c[field] - e[field]) <= 1e-4:
+                    continue
+                text = (lambda v: "on" if v else "off") if field in ("mute", "solo") else pan_text if field == "panning" else "{:.4f}".format
+                rows.append(f"{track} › {full_name(d)} › chain {c.get('chain_name') or c['index']} › "
+                            f"{'internal volume' if field == 'volume' else field}: {text(c[field])} → {text(e[field])}")
     return rows
 
 
@@ -798,21 +873,28 @@ def differences(path, only=None):
 
 def cmd_diff(a):
     diff, missing, others = differences(a.file, a.track)
-    classes = {(t["type"], t["index"], t["name"], d["index"], d["name"]): d.get("class_name")
-               for t in all_tracks() for d in t.get("devices", [])} if diff else {}
+    kinds = {(t["type"], t["index"], t["name"], d["at"], full_name(d)): (d["name"], d.get("class_name"))
+             for t in all_tracks() for d in with_racks(t.get("devices", []))} if diff else {}
     for k, o, n in diff:
-        e = scale_entry(load_scale(k[4], classes.get(k[:3] + k[3:5])), k[6])
+        e = scale_entry(load_scale(*kinds.get(k[:5], (k[4], None))), k[6])
         f = (lambda v: to_display(e, v)) if e else (lambda v: f"{v:.4f}")
-        print(f"  {k[2]} › {k[4]} › {k[6]}: {f(o['value'])} → {f(n['value'])}")
+        where = f" ({slashes(k[3])})" if len(k[3]) > 1 else ""        # racks often hold several devices of the same name
+        print(f"  {k[2]} › {k[4]}{where} › {k[6]}: {f(o['value'])} → {f(n['value'])}")
     for row in others:
         print(f"  {row}")
     print(f"{len(diff) + len(others)} changes" + (f"; {len(missing)} parameters in the backup are not in the same place, "
                                                   "so they were not compared" if missing else ""))
 
 
+def out_of_reach(key):
+    return any(isinstance(n, str) for n in key[3])
+
+
 def cmd_restore(a):
     diff, missing, others = differences(a.file, a.track)
-    changes = [dict(type=k[0], track=k[1], track_name=k[2], device=k[3], device_name=k[4], index=n["index"], name=f"{k[4]} › {k[6]}",
+    others += [f"{k[2]} › {k[4]} › {k[6]}: in a return chain of a rack" for k, o, n in diff if out_of_reach(k)]
+    diff = [(k, o, n) for k, o, n in diff if n.get("is_enabled", True) and not out_of_reach(k)]    # the rest follow a macro
+    changes = [dict(type=k[0], track=k[1], track_name=k[2], device=k[3], device_name=k[4].split(" › ")[-1], index=n["index"], name=f"{k[4]} › {k[6]}",
                     old=n["value"], new=o["value"], min=n["min"], max=n["max"],
                     old_text=f"{n['value']:.4f}", new_text=f"{o['value']:.4f}") for k, o, n in diff]
     if a.dry_run or not changes:
@@ -972,7 +1054,9 @@ def cmd_learn(a):
     t, d = locate(a.track, a.device)
     if t["type"] != "track":
         raise LiveError("Measure the device on a regular track; the scale also works on returns and main")
-    where = (t["type"], t["index"], d["index"])
+    if d["racks"]:
+        raise LiveError("Measure the device outside the rack: load it on another track. The scale also works inside racks")
+    where = (t["type"], t["index"], d["at"])
     kinds = call("get_device_parameters", track_index=t["index"], device_index=d["index"])["device"]
     params = [dict(p, quantized=k["is_quantized"]) for p, k in zip(read_params(*where), kinds["parameters"])
               if "ids" in p and p["name"] != "Device On"]
@@ -1190,6 +1274,67 @@ def cmd_automation(a):
         print("No Arrangement automation" + (f" on tracks with '{a.track}'" if a.track else ""))
 
 
+# ── Meters ─────────────────────────────────────────────────────────────────
+def cmd_listen(a):
+    """Read the meters of a passage. It never stops a playback that it did not start."""
+    need("get_transport", "Measuring a passage")
+    if not 0 < a.bars <= 64:
+        raise LiveError("--bars goes from a fraction of a bar to 64")
+    now = call("get_transport")
+    bar = now["signature_numerator"] * 4 / now["signature_denominator"]
+    ours, wanted = not now["is_playing"], a.bars * bar * 60 / now["tempo"]
+    if a.at is not None and not ours:
+        raise LiveError("Live is already playing. Ask the user before stopping it, or measure without --at")
+    cut = []                                       # a signal only leaves a note: raising from it can skip the `finally`
+    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), lambda *_: cut.append(True))
+    seen, first, last, begin = {}, None, None, time.monotonic()
+    try:
+        if ours:
+            call("start_playback")
+            begin = time.monotonic()
+        while time.monotonic() - begin < wanted and not cut:
+            t, s = call_many([("get_transport", {}), ("get_session_snapshot", dict(include_notes=False, include_params=False))])
+            for x in (t, s):
+                if isinstance(x, LiveError):
+                    raise x
+            if not t["is_playing"]:
+                if first is None and time.monotonic() - begin < 2:
+                    continue                       # it has not started yet
+                break
+            last = t["current_song_time"] / bar + 1
+            if first is None:
+                first = last
+                late = (time.monotonic() - begin) * now["tempo"] / 60 / bar
+                if a.at is not None and not a.at - 0.05 <= first <= a.at + late + 0.05:
+                    raise LiveError(f"Playback started at bar {first:.1f}, not {a.at:g}, so nothing was measured. Live starts from "
+                                    "the insertion marker: click that bar in an empty part of the Arrangement")
+            for q in all_tracks(s):
+                pair = [q.get(f"output_meter_{side}") for side in ("left", "right")]
+                pair = [q.get("output_meter_level")] * 2 if None in pair else pair
+                if None not in pair:
+                    seen.setdefault((q["type"], q["index"], q["name"]), []).append(pair)
+    finally:
+        if ours and call("get_transport")["is_playing"]:       # a second stop would send the start to 1.1.1
+            call("stop_playback")
+    if cut:
+        raise LiveError("interrupted" + ("; playback stopped" if ours else ""))
+    if first is None:
+        raise LiveError("Live did not start playing")
+    if not seen:
+        raise LiveError("This Remote Script gives no meters")
+    print(f"Bars {first:.1f} to {last:.1f}, {max(map(len, seen.values()))} readings. Meters from 0 to 1, not dB: compare them only "
+          "with another reading of the same length")
+    print(f"  {'':<28} {'highest':>8} {'average':>8} {'left':>6} {'right':>6}")
+    for (_, _, name), rows in seen.items():
+        l, r = ([x[i] for x in rows] for i in (0, 1))
+        both = [max(x) for x in rows]
+        mean = lambda v: sum(v) / len(v)
+        print(f"  {name:<28} {max(both):>8.2f} {mean(both):>8.2f} {mean(l):>6.2f} {mean(r):>6.2f}")
+    print("Playback stopped" if ours else "Playback was already on and goes on")
+
+
 def cmd_raw(a):
     print(json.dumps(call(a.command, 60, **json.loads(a.params)), ensure_ascii=False, indent=1))
 
@@ -1201,7 +1346,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status").set_defaults(f=cmd_status)
-    p = sub.add_parser("map"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_map)
+    p = sub.add_parser("map"); p.add_argument("--json", action="store_true")
+    p.add_argument("--racks", action="store_true", help="list the devices inside racks, with their positions"); p.set_defaults(f=cmd_map)
     p = sub.add_parser("params"); p.add_argument("track"); p.add_argument("device")
     p.add_argument("--scale", help="scale name, if the device was renamed"); p.add_argument("--ranges", action="store_true", help="also show what each parameter accepts")
     p.set_defaults(f=cmd_params)
@@ -1226,6 +1372,8 @@ def main():
     p.add_argument("--notes", help="JSON list of notes, or - for stdin"); p.set_defaults(f=cmd_clip)
     p = sub.add_parser("automation"); p.add_argument("file"); p.add_argument("--track", help="only tracks whose name contains this")
     p.set_defaults(f=cmd_automation)
+    p = sub.add_parser("listen"); p.add_argument("--bars", type=float, default=4)
+    p.add_argument("--at", type=float, help="the bar where it must start; otherwise it stops at once"); p.set_defaults(f=cmd_listen)
     p = sub.add_parser("raw"); p.add_argument("command"); p.add_argument("params", nargs="?", default="{}")
     p.set_defaults(f=cmd_raw)
     sub.add_parser("undo").set_defaults(f=cmd_undo)

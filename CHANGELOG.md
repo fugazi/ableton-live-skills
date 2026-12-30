@@ -5,6 +5,29 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-29
+
+### Added
+
+- **Devices inside racks**: `params`, `set` and `undo` reach them by name or by position (`0/0/2`), and `map --racks` lists
+  them. Writing needs Remote Script 1.9.
+- **`wav.py`** measures an exported WAV: format, loudness, true peak, range, tone by bands, DC offset, mono, start and end,
+  with a row for each section in bars. `--against` compares it with another file. Loudness and tone need ffmpeg.
+- **`live.py listen`** plays a passage, checks that it started at the expected bar, reads the meters of every track and
+  stops, also when it is interrupted. It never stops a playback that it did not start.
+- Guides: the loudness that enters a mastering chain, the level before a compressor, late automatic Warp, and reading
+  needles and Live's Limiter.
+
+### Changed
+
+- `map` names the devices that each rack holds.
+- `set` explains when a macro controls the parameter, instead of passing on Live's error.
+
+### Fixed
+
+- **`diff` answered "0 changes", and `restore` did nothing, when the change was inside a rack.** The backup held those
+  devices, but they were not compared. Backups made with earlier versions work.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

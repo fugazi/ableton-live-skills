@@ -14,11 +14,12 @@ no MCP client. On Windows, use `python` or `py -3` if `python3` is not available
 
 ## When to Use
 
-- Set or read plugin and device parameters, racks' top-level macros, volume, pan, sends, mute and solo.
+- Set or read plugin and device parameters, also inside racks, volume, pan, sends, mute and solo.
 - Analyze a part and propose improvements, or take a track from the first idea to the mix and the master.
 - Build a device chain, a bus, a new track with an instrument, a MIDI clip, or an Arrangement from clips.
 - Save, compare or restore the parameters of a set, or undo a change made here.
 - Read the automation of a saved set, and plan or verify a curve.
+- Measure an exported WAV (loudness, true peak, tone, sections), or compare it with another one.
 - Diagnose why AbletonMCP does not answer.
 
 Do not use it for other DAWs, or for advice that needs no open set. It needs a shell on the same computer as
@@ -30,7 +31,7 @@ Live, so it cannot work from a web chat or a remote sandbox.
 
 ```bash
 python3 SKILL/scripts/live.py status    # Remote Script version, tempo, playing or stopped
-python3 SKILL/scripts/live.py map       # tracks, devices, clips, returns and main
+python3 SKILL/scripts/live.py map       # tracks, devices, clips, returns and main; `map --racks` lists what racks hold
 python3 SKILL/scripts/live.py mix       # levels, pan and sends of every track; `mix kick` for one (1.9+)
 ```
 
@@ -50,12 +51,15 @@ python3 SKILL/scripts/live.py mix       # levels, pan and sends of every track; 
 | "Analyze this", "what would you improve?", or making a whole track | Propose before changing: [workflow.md](references/workflow.md) |
 | Plugin or device parameters | `live.py params` / `set` (step 3) |
 | Volume, pan, sends, mute, solo; also returns and main | `live.py mix` (script 1.9+) |
+| A device inside a rack (1.9+) | The same commands, with its name or the position that `map --racks` shows, such as `0/0/2` |
 | Save, compare, go back | `live.py backup` / `diff` / `restore` / `undo` |
 | New track, instrument or effect, MIDI clip | `live.py new-track` / `find` / `load` / `clip`; read [midi-arrangement.md](references/midi-arrangement.md) |
 | Scenes, Arrangement, locators, anything else | `live.py raw COMMAND JSON`, or the AbletonMCP tools if your client has them |
 | Automation | `live.py automation FILE.als` reads it; to draw or verify it, read [automation.md](references/automation.md) |
 | Mix, bus and gain decisions; reading meters | [mixing.md](references/mixing.md) |
-| Premaster, mastering, export settings, measuring the file | [mastering.md](references/mastering.md) |
+| Measure a passage in Live | `live.py listen --at BAR --bars N` (1.9+); it plays and stops, so warn first: [mixing.md](references/mixing.md) |
+| Measure or compare exported files | `wav.py FILE --bpm N`, with `--against OTHER.wav`; Live can be closed |
+| Premaster, mastering, export settings | [mastering.md](references/mastering.md) |
 | Something Live does not expose (gain reduction, levels in dB, hidden plugin knobs) | The plugin window; see "Looking at the screen" in [mixing.md](references/mixing.md) |
 
 Prefer these commands over mouse clicks: they are faster, exact and reversible.
