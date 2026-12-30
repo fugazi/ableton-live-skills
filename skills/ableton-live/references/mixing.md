@@ -27,6 +27,8 @@ Starting points, not rules. Adapt them to the genre, the tempo and what the mete
   the compressor never lets go.
 - A slow attack (10 to 30 ms) keeps the punch. A sidechain filter at 100 to 150 Hz stops kick and bass from moving
   the whole group.
+- **Level before a compressor.** Lowering the signal that enters it also lowers its reduction, so the output barely moves:
+  at 4:1, 1 dB less at the input was 0.3 dB less in the mix. To change the level of the group, use the compressor's Output.
 - A threshold cannot be copied from a recipe: lower it until you see the reduction you want (1 to 3 dB for glue).
 
 ## Comparing with and without
@@ -43,25 +45,37 @@ The peak Live shows is the maximum since the last reset, not the current level.
 
 ## Measuring a passage
 
-- `raw start_playback` starts from the insertion marker, **not** from `set_current_song_time`. Ask the user to click the
-  bar in the Arrangement, or click it if you may control the screen, and read `raw get_transport` before trusting the
-  numbers.
-- Read the meters in a loop with a fixed duration, and always stop playback at the end, also after an error. Say
-  before and after that you are playing.
+```bash
+python3 SKILL/scripts/live.py listen --at 17 --bars 8
+```
+
+It plays, checks that it started at bar 17, reads the meters of every track, and stops, also after an error. If Live is
+already playing, it only reads (without `--at`) and leaves it playing. Say before and after that you are playing.
+
+- Live starts from the **insertion marker**. `set_current_song_time` and `jump_to_cue` move the playhead, but almost never
+  the marker, so do not rely on them. Ask the user to click that bar in an **empty** part of the Arrangement, or do it if
+  you may control the screen. To start at bar 1, `raw stop_playback` with Live already stopped is enough. A click on the title of a clip selects the clip and may not move the marker.
 - Each reading takes about 0.1 seconds or more, so peaks fall between readings. Compare passages of the same length
   and take the result as relative.
-- `raw get_track_info` has `output_meter_left` and `output_meter_right`: reading both over a few bars shows whether a
-  pan or an auto-pan moves. A ping-pong echo placed before it hides the movement.
+- Different averages on the left and right show whether a pan or an auto-pan moves. A ping-pong echo placed before it
+  hides the movement.
+- By hand, with `raw start_playback` and `raw stop_playback`: stop once. A second stop sends the playhead
+  and the marker back to 1.1.1.
 
 ## Looking at the screen
 
 Live does not expose gain reduction. `live.py map --json` includes `output_meter_level` for each track with recent
-Remote Scripts, but on a 0 to 1 scale, not in dB: it tells whether a track is sounding, not how loud it is. If you can see or control the user's screen:
+Remote Scripts, but on a 0 to 1 scale, not in dB: it tells whether a track is sounding, not how loud it is. If you can
+see or control the user's screen:
 
 1. Ask for access to Live only, and say why.
 2. The main window is enough for the mixer and the device chain.
 3. Plugin windows exist only while Live is in front. Opening them takes over the screen, so ask first.
 4. Open a window with the wrench button on the device, look, and close it again.
 5. A meter moves: take six to eight readings at different points of the bar, at full size.
+
+6. Do not judge a needle by eye when it moves little. Compare its position with its rest position in the same image: one dB
+   can be only a few pixels, and "it does not move" was in fact 0.5 to 0.9 dB.
+7. Live's Limiter shows its gain reduction in the device view of the main window, so it needs no plugin window.
 
 Without screen access, ask the user to read the needle or send a screenshot.

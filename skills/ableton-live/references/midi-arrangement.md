@@ -59,7 +59,8 @@ Limits:
   `raw set_track_mixer` (`arm: false`).
 - Arrangement clips and locators cannot be deleted. To silence a range, copy an empty clip over it, and say so.
 - `create_audio_clip` was seen importing a full song with **Warp on**, at a wrong tempo, and with its start and end cut.
-  Compare the length of the clip with the file. The script cannot change Warp: ask the user to switch it off in the clip
+  Live can do it a few seconds after the import, so a first reading may still look right: compare the length of the clip
+  with the file again at the end. The script cannot change Warp: ask the user to switch it off in the clip
   view and to put the start marker at the beginning. Copy the clip to the Arrangement only after that.
 - The script cannot draw automation. Build risers from clips with rising velocity, or see
   [automation.md](automation.md).

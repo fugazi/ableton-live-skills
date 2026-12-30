@@ -14,7 +14,7 @@
 | "No scale for…" | Device not measured, with Remote Script 1.7 | Update the script, measure with `plugin_scale.py`, or use `--raw` with a visual check |
 | "The plugin gives Live no units" | Usually its AU version | Load the VST3 version, or measure it with `plugin_scale.py` |
 | `params` lists only `Device On` | Live hides the controls of large plugins | Press **Configure** on the device and click the controls in the plugin window |
-| "is ambiguous" | Several tracks or devices contain that text | Use the full name, or the index from `live.py map` |
+| "is ambiguous" | Several tracks or devices contain that text | Use the full name, or the position from `live.py map --racks` |
 | "The set changed" on undo | The track or device was moved, renamed or deleted | Nothing was written. Set the values by hand from the file in `~/.ableton-live-skill/undo/` |
 | "Connection reset by peer" | Too many `live.py` processes at once | Run them one after another, or use `call_many`; see [capabilities.md](capabilities.md) |
 | `diff` or `mix` shows a change nobody made | The control has automation and the playhead moved | See [automation.md](automation.md) |

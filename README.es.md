@@ -55,10 +55,11 @@ Si le pides algo pequeño y preciso, se salta la propuesta y lo hace.
 
 | Área | Detalles |
 |---|---|
-| Dispositivos | Los de Live, los de Max for Live y plugins, en dB, Hz, ms, ratios y porcentajes |
+| Dispositivos | Los de Live, los de Max for Live y plugins, también dentro de racks, en dB, Hz, ms, ratios y porcentajes |
 | Dispositivos conocidos | Escalas medidas de 55 dispositivos de Live y 43 plugins. El agente puede aprender otros |
 | Mezclador | Volumen, paneo, envíos, mute y solo, en pistas, retornos y máster |
 | Creación | Pistas, instrumentos, efectos, clips MIDI con notas, Arrangement y marcadores |
+| Medición | Archivos WAV exportados: sonoridad, pico real, tono, mono y secciones, también frente a otro archivo. Medidores de las pistas en Live |
 | Seguridad | `--dry-run`, relectura, `undo`, `backup`, `restore` y `diff` para parámetros, mezclador, pistas y dispositivos |
 | Guías para el agente | Método de trabajo, MIDI y arreglo, automatización, mezcla, mastering y solución de problemas |
 
@@ -76,6 +77,7 @@ Si le pides algo pequeño y preciso, se salta la propuesta y lo hace.
 - Ableton Live 11 o 12 con el Remote Script de [AbletonMCP](https://github.com/ahujasid/ableton-mcp), de Siddharth
   Ahuja (MIT). Se recomienda la versión 1.9 o posterior.
 - Python 3.9 o posterior. No hace falta instalar paquetes.
+- Opcional: [ffmpeg](https://ffmpeg.org), para medir la sonoridad, el pico real y el tono de los archivos exportados.
 - Un agente de IA con acceso a una terminal. Los chats web y los entornos remotos no llegan a Live.
 
 ¿Es tu primera vez? [Primeros pasos](docs/getting-started.md) (en inglés) va punto por punto, incluido AbletonMCP.
@@ -112,7 +114,7 @@ Abre un set y pídele, en tu idioma:
 
 ## Usar el script directamente
 
-El agente usa un solo script, `live.py`. Tú también puedes usarlo:
+El agente usa dos scripts: `live.py` para el set abierto y `wav.py` para los archivos exportados. Tú también puedes usarlos:
 
 ```bash
 python3 skills/ableton-live/scripts/live.py status
@@ -122,11 +124,12 @@ python3 skills/ableton-live/scripts/live.py set "Drum Bus" compressor "Ratio=4:1
 python3 skills/ableton-live/scripts/live.py backup antes.json
 python3 skills/ableton-live/scripts/live.py diff antes.json
 python3 skills/ableton-live/scripts/live.py learn "Drum Bus" compressor
+python3 skills/ableton-live/scripts/wav.py master.wav --bpm 120 --against premaster.wav
 ```
 
 `params --ranges` muestra qué valores acepta cada control. `learn` mide un dispositivo que aún no tiene escala: mueve
 los controles durante un minuto o más y luego los devuelve a su sitio, así que no lo uses mientras grabas o tocas en
-vivo. Para ver todos los comandos, usa `live.py --help`.
+vivo. Para ver todos los comandos, usa `live.py --help` y `wav.py --help`.
 
 Es una versión 0.x: los comandos aún pueden cambiar.
 

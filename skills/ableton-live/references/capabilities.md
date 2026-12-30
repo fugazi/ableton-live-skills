@@ -13,7 +13,7 @@ Two pieces have their own version: the **Remote Script** (runs inside Live) and,
 | Tracks | create MIDI or audio, rename, read everything. An existing group is one more track | create groups, delete, duplicate, routing |
 | Mixer | read volume, pan and sends in `live.py map --json` | **write** any of them |
 | Returns and main | read devices and parameters | write, or load devices |
-| Devices | read and write top-level parameters; load from the browser | inside nested racks, reorder, delete |
+| Devices | read and write top-level parameters; list and compare the devices inside racks; load from the browser | read or write one device inside a rack, reorder, delete |
 | Session clips | create, add notes, rename, launch, stop, delete | loop, warp, edit single notes |
 | Arrangement | copy clips from Session, locators, list | delete clips or locators, automation |
 | Scenes | read | name, create, launch |
@@ -27,6 +27,8 @@ the uri from `live.py raw get_browser_items_at_path '{"path": "plugins/VST3"}'`.
 |---|---|
 | Volume in dB, pan, mute, sends; on tracks, returns and main | `live.py mix` |
 | Device parameters on returns and main, as Live shows them | `live.py params` / `set` with the return's name, or `main` |
+| Devices inside a rack, up to four racks deep | `live.py params` / `set` with the device's name or its position in `map --racks`; `backup`, `diff`, `restore` and `undo` include them |
+| Meters of a passage | `live.py listen` |
 | Browser search | `live.py find TEXT --category CATEGORY` |
 | Rename scenes | `raw get_structure`, then `raw edit_structure` with `action: rename_scene` |
 | Writing with a stale identifier | Rejected without changes; read again and repeat |
@@ -38,8 +40,10 @@ Limits:
 - Deletion is disabled by default in `~/.config/ableton-mcp/safety.json`. That is the user's safeguard, so do not
   change it on your own.
 - Each command takes about half a second. Group changes into one `live.py` call.
-- No version groups devices or saves a rack: the user does it in Live. After grouping, `map` shows only the rack, and
-  `diff` reports its devices as moved.
+- No version groups devices or saves a rack: the user does it in Live. After grouping, `diff`
+  reports the devices as moved into the rack, and their positions change.
+- Inside a rack, a control that follows a macro is disabled: move the macro. The return chains of a rack are only
+  compared: `params` and `set` do not reach them. The volume of a chain is compared as an internal value, and `restore` does not touch it.
 - No version draws automation, edits warp markers or creates groups. Tell the user what to do by hand. For
   automation, `live.py automation` reads it from the saved set; see [automation.md](automation.md).
 - `set_track_routing` toward a group, from a track outside it, was seen reaching the sidechain input of a device in

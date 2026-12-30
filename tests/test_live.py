@@ -6,10 +6,11 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
-from fake_live import FakeLive, param
+from fake_live import FakeLive, param, rack
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "skills" / "ableton-live" / "scripts" / "live.py"
@@ -284,9 +285,15 @@ class Shared(Case):
 class Script17(Shared):
     version = "1.7.1"
 
+    def test_inside_a_rack_it_can_only_look(self):
+        self.live.tracks[0]["devices"].append(rack("Chain", [dict(name="Saturator", params=[param("Drive", 0.5)])]))
+        self.assertIn("0/0/0 Saturator", self.ok("map", "--racks"))
+        self.fails("inside a rack needs Remote Script 1.9", "params", "Kick", "Saturator")
+
     def test_newer_features_explain_the_requirement(self):
         self.fails("1.9 or later", "mix", "Kick")
         self.fails("1.9 or later", "find", "Echo", "--category", "audio_effects")
+        self.fails("1.9 or later", "listen")
         self.fails("1.9 or later", "params", "A-Reverb", "Reverb")
         self.fails("No scale for", "set", "Pad", "Echo", "Feedback=45 %")
         self.fails("No single item", "load", "Kick", "Folder Synth")
@@ -418,6 +425,107 @@ class Script19(Shared):
     def test_find_and_plugins(self):
         self.assertIn("query:AudioFx#Echo", self.ok("find", "echo", "--category", "audio_effects"))
         self.ok("load", "Kick", "Folder Synth")
+
+    def add_racks(self):
+        """A mastering rack: a gain, a rack inside with a limiter, and a return chain."""
+        level = lambda v: f"{v * 24 - 12:.1f} dB"
+        self.gain = dict(name="Gain", class_name="StereoGain", params=[param("Output", 0.5, level), param("Width", 0.5, enabled=False)])
+        self.limiter = dict(name="Limiter", class_name="Limiter", params=[param("Input", 0.5, level)])
+        self.echo = dict(name="Hidden Echo", params=[param("Mix", 0.5)])
+        self.outer = rack("Master Chain", [self.gain, rack("Loud", [], [self.limiter])], returns=[[self.echo]])
+        self.live.main["devices"] += [dict(name="Tuner", params=[param("Device On", 1.0)]), self.outer]
+
+    def test_devices_inside_racks(self):
+        self.add_racks()
+        self.assertIn("1 Master Chain  (rack: Gain, Loud, Limiter, Hidden Echo)", self.ok("map"))
+        self.assertIn("1/0/1/1/0 Limiter", self.ok("map", "--racks"))
+        self.assertIn("1/0/0 Master Chain › Gain", self.ok("params", "main", "gain"))
+        self.ok("set", "main", "limiter", "Input=3 dB")
+        self.assertAlmostEqual(self.limiter["params"][0]["value"], 0.625)
+        self.ok("set", "main", "1/0/0", "Output=-6 dB")
+        self.assertAlmostEqual(self.gain["params"][0]["value"], 0.25)
+        self.ok("undo")
+        self.ok("undo")
+        self.assertEqual((self.gain["params"][0]["value"], self.limiter["params"][0]["value"]), (0.5, 0.5))
+        self.fails("move the macro", "set", "main", "gain", "Width=0.2")
+        for wrong in ("1/0/9", "Hidden"):              # the return chain of a rack is out of reach
+            self.fails("1/0/1/1/0:Limiter", "params", "main", wrong)
+
+    def test_names_repeated_inside_racks(self):
+        self.add_racks()
+        self.live.main["devices"].append(dict(name="Limiter", params=[param("Input", 0.1)]))
+        self.assertIn("2 Limiter", self.ok("params", "main", "limiter"))            # the outer one keeps its name
+        self.live.main["devices"].pop()
+        self.outer["chains"][0]["devices"].append(dict(name="Limiter", params=[param("Input", 0.1)]))
+        self.fails("1/0/1/1/0:Master Chain › Loud › Limiter", "params", "main", "limiter")
+
+    def test_backup_covers_racks(self):
+        self.add_racks()
+        file = str(self.home / "copy.json")
+        self.ok("backup", file)
+        self.limiter["params"][0]["value"], self.gain["params"][1]["value"], self.echo["params"][0]["value"] = 0.9, 0.9, 0.9
+        self.outer["chains"][0]["volume"] = 0.7
+        out = self.ok("diff", file)
+        for text in ("Main › Master Chain › Loud › Limiter (1/0/1/1/0) › Input", "Main › Master Chain › Gain (1/0/0) › Width",
+                     "Main › Master Chain › Hidden Echo (1/r0/0) › Mix", "chain Chain 1 › internal volume: 0.8500 → 0.7000", "4 changes"):
+            self.assertIn(text, out)
+        out = self.ok("restore", file)
+        self.assertEqual([d["params"][0]["value"] for d in (self.limiter, self.gain, self.echo)], [0.5, 0.5, 0.9])
+        self.assertEqual(self.gain["params"][1]["value"], 0.9)                       # it follows its macro
+        self.assertIn("in a return chain of a rack", out)
+        self.assertIn("internal volume", out)
+        self.live.main["devices"].pop()
+        self.assertIn("\n1 changes", self.ok("diff", file))                          # one line for the whole rack
+
+    def test_undo_inside_a_rack_refuses_when_it_changed(self):
+        self.add_racks()
+        self.ok("set", "main", "gain", "Output=3 dB")
+        self.outer["chains"][0]["devices"].insert(0, dict(name="Other", params=[param("Output", 0.5)]))
+        self.live.log.clear()
+        self.fails("The set changed", "undo")
+        self.assertEqual(self.live.log, [])
+
+    def test_learn_refuses_inside_a_rack(self):
+        self.live.tracks[0]["devices"].append(rack("Chain", [self.live.audio_unit]))
+        self.fails("outside the rack", "learn", "Kick", "Raum")
+
+    def test_listen_plays_reads_and_stops(self):
+        self.live.marker = 64.0
+        out = self.ok("listen", "--bars", "0.5", "--at", "17")
+        self.assertIn("Bars 17.0 to 17.", out)
+        self.assertRegex(out, r"2 Drum Bus +0\.20 +0\.20 +0\.20 +0\.10")
+        self.assertRegex(out, r"Main +0\.60")
+        self.assertEqual((self.live.log, self.live.playing), (["play", "stop"], False))
+
+    def test_listen_stops_in_the_wrong_place(self):
+        self.fails("started at bar 1.0, not 17", "listen", "--at", "17")
+        self.assertEqual((self.live.log, self.live.playing), (["play", "stop"], False))
+
+    def test_listen_leaves_the_playback_of_others(self):
+        self.live.playing, self.live.began = True, time.monotonic()
+        self.fails("already playing", "listen", "--at", "1")
+        self.assertIn("goes on", self.ok("listen", "--bars", "0.2"))
+        self.assertEqual((self.live.log, self.live.playing), ([], True))
+
+    @unittest.skipIf(os.name == "nt", "Windows ends a process without telling it")
+    def test_listen_stops_when_interrupted(self):
+        env = dict(os.environ, ABLETON_LIVE_PORT=str(self.port), ABLETON_LIVE_SKILL_HOME=str(self.home))
+        p = subprocess.Popen([sys.executable, "-B", str(SCRIPT), "listen", "--bars", "60"], env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8")
+        for _ in range(100):
+            if self.live.playing:
+                break
+            time.sleep(0.05)
+        time.sleep(0.2)
+        p.terminate()
+        _, err = p.communicate(timeout=20)
+        self.assertIn("interrupted", err)
+        self.assertEqual((self.live.log, self.live.playing), (["play", "stop"], False))
+
+    def test_listen_when_live_does_not_start(self):
+        self.live.deaf = True
+        self.fails("did not start", "listen", "--bars", "0.2")
+        self.assertEqual(self.live.log, ["play"])
 
     def test_raw(self):
         self.assertEqual(json.loads(self.ok("raw", "get_session_info"))["tempo"], 120)

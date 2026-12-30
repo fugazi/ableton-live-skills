@@ -57,6 +57,16 @@ python3 SKILL/scripts/plugin_scale.py /Library/Audio/Plug-Ins/VST3/uaudio_pultec
 - "incomplete measurement": repeat with `-j 6` to spread the parameters over more processes.
 - "No readable scale": the plugin gives no text for those controls. Use `--raw` and confirm in its window.
 
+## Inside a rack
+
+`map` names what a rack holds, and `map --racks` lists each device with its position: `1/0/2` is device 2, in chain 0, of
+the rack at position 1. Use that position or the name. When an outer device has the same name, the name means the outer one.
+
+- Before changing a macro, read the devices inside: one macro can move several controls, and its range can be narrower than
+  that of the control.
+- `learn` works outside racks only. Load the device on another track and measure it there: the scale also serves inside.
+- Backups made with version 0.4 or earlier already hold the devices inside racks, so `diff` and `restore` work with them.
+
 ## Traps
 
 - **Parameters that move others.** With Auto Cal on in the Studer A800, changing tape, speed or EQ recalibrates
@@ -73,4 +83,6 @@ python3 SKILL/scripts/plugin_scale.py /Library/Audio/Plug-Ins/VST3/uaudio_pultec
 - **More than 128 parameters.** Live gives text only for the first 128 of a device. The rest work with a scale or `--raw`.
 - **A control whose unit depends on a mode** (a delay in ms or in 1/16, for example). Set the mode first, in a separate
   call, and then the value.
+- **"Unsupported or ambiguous display unit".** Live cannot convert some controls from text, such as the Output of Utility.
+  `set` then looks for the value by itself. If you write with `raw`, send `value`, not `display_value`.
 - **Automation.** If a parameter returns to another value by itself, check whether it is automated.

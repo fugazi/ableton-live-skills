@@ -5,9 +5,11 @@ Response shapes were copied from Remote Script 1.9.0. `version` 1.7 removes the 
 import json
 import socketserver
 import threading
+import time
 from pathlib import Path
 
-NEW = ["get_device_chain", "set_device_parameter_value", "get_mixer_state", "set_track_mixer", "search_browser"]
+NEW = ["get_device_chain", "set_device_parameter_value", "get_mixer_state", "set_track_mixer", "search_browser",
+       "get_transport"]
 BROWSER = {
     "instruments": [("Drift", "query:Synths#Drift"), ("Operator", "query:Synths#Operator")],
     "audio_effects": [("Echo", "query:AudioFx#Echo"), ("Reverb", "query:AudioFx#Reverb")],
@@ -17,10 +19,17 @@ BROWSER = {
 }
 
 
-def param(name, value, text=None, low=0.0, high=1.0, choices=None):
+def param(name, value, text=None, low=0.0, high=1.0, choices=None, enabled=True):
     if choices:
         text, high = lambda v: choices[int(v)], len(choices) - 1
-    return dict(name=name, value=value, min=low, max=high, text=text or (lambda v: f"{v:.2f}"), choices=choices)
+    return dict(name=name, value=value, min=low, max=high, text=text or (lambda v: f"{v:.2f}"), choices=choices, enabled=enabled)
+
+
+def rack(name, *chains, returns=()):
+    """Each chain is a list of devices."""
+    rows = [dict(name=f"Chain {i + 1}", kind=kind, index=i, devices=devices, volume=0.85, panning=0.0, mute=False, solo=False)
+            for kind, group in (("chains", chains), ("return_chains", returns)) for i, devices in enumerate(group)]
+    return dict(name=name, class_name="AudioEffectGroupDevice", params=[param("Device On", 1.0), param("Macro 1", 0.0)], chains=rows)
 
 
 def ssl_param(name, value):
@@ -41,6 +50,7 @@ def ssl_param(name, value):
 class FakeLive:
     def __init__(self, version="1.9.0"):
         self.version, self.log, self.frozen, self.playing = version, [], False, False
+        self.marker, self.began, self.deaf = 0.0, 0.0, False                      # beats, seconds
         bus = dict(name="UADx SSL G Bus Compressor", params=[param("Device On", 1.0), ssl_param("Ratio", 0.0), ssl_param("Thresh", 1.0)])
         echo = dict(name="Echo", class_name="Echo", params=[
             param("Device On", 1.0),
@@ -76,12 +86,26 @@ class FakeLive:
         kind = p.get("track_type", "track")
         return self.main if kind == "master" else (self.returns if kind == "return" else self.tracks)[p["track_index"]]
 
+    def device(self, p):
+        """By path, as Live does: device, or device, chain, device..."""
+        parent, d = self.place(p), None
+        for i, n in enumerate(p["device_path"]):
+            if i % 2 == 0:
+                d = parent["devices"][n]
+            else:
+                parent = [c for c in d["chains"] if c["kind"] == "chains"][n]
+        return d
+
     def device_json(self, i, d, full=False):
         out = dict(index=i, name=d["name"], class_name=d.get("class_name", "PluginDevice"))
         if full:
             out["parameters"] = [dict(name=q["name"], value=q["value"], min=q["min"], max=q["max"], index=j,
-                                      is_quantized=bool(q["choices"]))
+                                      is_quantized=bool(q["choices"]), is_enabled=q["enabled"])
                                  for j, q in enumerate(d["params"])]
+        if "chains" in d:
+            out["chains"] = [dict(index=c["index"], kind=c["kind"], chain_name=c["name"], volume=c["volume"], panning=c["panning"],
+                                  mute=c["mute"], solo=c["solo"],
+                                  devices=[self.device_json(n, x, full) for n, x in enumerate(c["devices"])]) for c in d["chains"]]
         return out
 
     def track_json(self, i, t, full):
@@ -104,8 +128,26 @@ class FakeLive:
         full = p["include_params"]
         master = self.track_json(0, self.main, full)
         del master["name"], master["index"]
-        return dict(tracks=[self.track_json(i, t, full) for i, t in enumerate(self.tracks)],
-                    return_tracks=[self.track_json(i, t, full) for i, t in enumerate(self.returns)], master_track=master)
+        out = dict(tracks=[self.track_json(i, t, full) for i, t in enumerate(self.tracks)],
+                   return_tracks=[self.track_json(i, t, full) for i, t in enumerate(self.returns)], master_track=master)
+        for i, t in enumerate([*out["tracks"], *out["return_tracks"], master]):
+            level = 0.1 * (i + 1) * self.playing
+            t.update(output_meter_left=level, output_meter_right=level / 2, output_meter_level=level)
+        return out
+
+    def get_transport(self, p):
+        beats = self.marker + (time.monotonic() - self.began) * 2 * self.playing
+        return dict(tempo=120.0, signature_numerator=4, signature_denominator=4, is_playing=self.playing, current_song_time=beats)
+
+    def start_playback(self, p):
+        self.log.append("play")
+        self.playing, self.began = not self.deaf, time.monotonic()
+        return {}
+
+    def stop_playback(self, p):
+        self.log.append("stop")
+        self.playing = False
+        return {}
 
     def get_device_parameters(self, p):
         return dict(device=self.device_json(0, self.tracks[p["track_index"]]["devices"][p["device_index"]], True))
@@ -121,18 +163,26 @@ class FakeLive:
         self.store(self.tracks[p["track_index"]]["devices"][p["device_index"]]["params"][p["parameter_index"]], p["value"])
         return {}
 
+    def record(self, d, path):
+        rows = [dict(parameter_index=j, parameter_id=q["name"], name=q["name"], value=q["value"], min=q["min"],
+                     max=q["max"], display=q["text"](q["value"]), is_enabled=q["enabled"]) for j, q in enumerate(d["params"])]
+        out = dict(device_path=path, target_id=f"d{path}", name=d["name"], parameters=rows, can_have_chains="chains" in d)
+        if "chains" in d:                             # Live leaves the return chains out of this one
+            chains = [c for c in d["chains"] if c["kind"] == "chains"]
+            out["chains"] = [dict(chain_index=i, name=c["name"], target_id=f"c{i}",
+                                  devices=[self.record(x, path + [i, n]) for n, x in enumerate(c["devices"])])
+                             for i, c in enumerate(chains)]
+        return out
+
     def get_device_chain(self, p):
-        devices = []
-        for i, d in enumerate(self.place(p)["devices"]):
-            rows = [dict(parameter_index=j, parameter_id=q["name"], name=q["name"], value=q["value"], min=q["min"],
-                         max=q["max"], display=q["text"](q["value"])) for j, q in enumerate(d["params"])]
-            devices.append(dict(device_path=[i], target_id=f"d{i}", name=d["name"], parameters=rows))
-        return dict(target_id="t", devices=devices)
+        return dict(target_id="t", devices=[self.record(d, [i]) for i, d in enumerate(self.place(p)["devices"])])
 
     def set_device_parameter_value(self, p):
-        q = self.place(p)["devices"][p["device_path"][0]]["params"][p["parameter_index"]]
-        if p["parameter_id"] != q["name"]:
+        q = self.device(p)["params"][p["parameter_index"]]
+        if p["parameter_id"] != q["name"] or p["device_id"] != f"d{p['device_path']}" or p["target_id"] != "t":
             raise ValueError("Target identity changed; read the target again")
+        if not q["enabled"]:
+            raise ValueError("Parameter is disabled")
         if "display_value" in p:                      # same failures as Live 12.4
             if q["name"] == "Feedback":
                 raise ValueError("Display value cannot be resolved without ambiguity")

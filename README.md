@@ -54,10 +54,11 @@ For a small, precise request it skips the proposal and just does it.
 
 | Area | Details |
 |---|---|
-| Devices | Live's own, Max for Live and plugins, in dB, Hz, ms, ratios and percentages |
+| Devices | Live's own, Max for Live and plugins, also inside racks, in dB, Hz, ms, ratios and percentages |
 | Known devices | Measured scales for 55 Live devices and 43 plugins. The agent can learn others |
 | Mixer | Volume, pan, sends, mute and solo, on tracks, returns and main |
 | Building | Tracks, instruments, effects, MIDI clips with notes, Arrangement and locators |
+| Measuring | Exported WAV files: loudness, true peak, tone, mono and sections, also against another file. Track meters in Live |
 | Safety | `--dry-run`, read-back, `undo`, `backup`, `restore`, and `diff` for parameters, mixer, tracks and devices |
 | Guides for the agent | Working method, MIDI and arrangement, automation, mixing, mastering, and solving problems |
 
@@ -75,6 +76,7 @@ For a small, precise request it skips the proposal and just does it.
 - Ableton Live 11 or 12 with the Remote Script of [AbletonMCP](https://github.com/ahujasid/ableton-mcp), by
   Siddharth Ahuja (MIT). Version 1.9 or later is recommended.
 - Python 3.9 or later. No packages.
+- Optional: [ffmpeg](https://ffmpeg.org), to measure loudness, true peak and tone in exported files.
 - An AI agent with access to a terminal. Web chats and remote sandboxes cannot reach Live.
 
 New to this? [Getting started](docs/getting-started.md) goes step by step, including AbletonMCP.
@@ -110,7 +112,7 @@ Open a set and ask, in any language:
 
 ## Using the script directly
 
-The agent uses one script, `live.py`. You can use it too:
+The agent uses two scripts: `live.py` for the open set and `wav.py` for exported files. You can use them too:
 
 ```bash
 python3 skills/ableton-live/scripts/live.py status
@@ -120,11 +122,12 @@ python3 skills/ableton-live/scripts/live.py set "Drum Bus" compressor "Ratio=4:1
 python3 skills/ableton-live/scripts/live.py backup before.json
 python3 skills/ableton-live/scripts/live.py diff before.json
 python3 skills/ableton-live/scripts/live.py learn "Drum Bus" compressor
+python3 skills/ableton-live/scripts/wav.py master.wav --bpm 120 --against premaster.wav
 ```
 
 `params --ranges` lists what each control accepts. `learn` measures a device that has no scale yet: it moves the
 controls for a minute or more and then puts them back, so do not run it while recording or performing. For every
-command, use `live.py --help`.
+command, use `live.py --help` and `wav.py --help`.
 
 This is version 0.x: commands may still change.
 
