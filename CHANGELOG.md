@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-30
+
+### Added
+
+- **`wav.py --chain`** compares a master with its premaster and shows, for each section, how much the hits are flattened and
+  how much the chain adds next to the signal in two bands. It needs neither ffmpeg nor packages.
+- **What to do after listening to the master**: finding whether a note starts in the mix or in the chain, going back to the
+  mix, and trading saturation for limiting to clean the hits.
+- Mixing guide: an element that stands out only because of what surrounds it, clicks at the start of a sample, and how a
+  low cut changes the sum of kick and bass.
+- Importing long audio: checking the start marker on the screen, and the sliver left by an older clip.
+
+`--chain` was checked against an independent calculation on the masters of a real track: they agree within about 1 dB.
+
 ## [0.5.0] - 2026-12-29
 
 ### Added

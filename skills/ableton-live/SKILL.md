@@ -58,7 +58,8 @@ python3 SKILL/scripts/live.py mix       # levels, pan and sends of every track; 
 | Automation | `live.py automation FILE.als` reads it; to draw or verify it, read [automation.md](references/automation.md) |
 | Mix, bus and gain decisions; reading meters | [mixing.md](references/mixing.md) |
 | Measure a passage in Live | `live.py listen --at BAR --bars N` (1.9+); it plays and stops, so warn first: [mixing.md](references/mixing.md) |
-| Measure or compare exported files | `wav.py FILE --bpm N`, with `--against OTHER.wav`; Live can be closed |
+| Measure or compare exported files | `wav.py FILE --bpm N`, with `--against OTHER.wav`; `--chain` shows what a master does to the hits. Live can be closed |
+| Notes after hearing the master ("the kick is too loud at 0:33") | "After listening to the master" in [mastering.md](references/mastering.md) |
 | Premaster, mastering, export settings | [mastering.md](references/mastering.md) |
 | Something Live does not expose (gain reduction, levels in dB, hidden plugin knobs) | The plugin window; see "Looking at the screen" in [mixing.md](references/mixing.md) |
 
@@ -126,5 +127,6 @@ In the user's language, with the units they see on screen and never internal val
 - [midi-arrangement.md](references/midi-arrangement.md): tracks, notes, clips, Arrangement and locators.
 - [automation.md](references/automation.md): reading it from the saved set, drawing it, verifying each point.
 - [mixing.md](references/mixing.md): gain staging, bus compression, fair A/B, meters and plugin windows.
-- [mastering.md](references/mastering.md): premaster level, export settings, DC offset, mastering chain, measuring the file.
+- [mastering.md](references/mastering.md): premaster level, export settings, DC offset, mastering chain, measuring the file, and what
+  to do after hearing the master.
 - [troubleshooting.md](references/troubleshooting.md): symptoms, causes and fixes.

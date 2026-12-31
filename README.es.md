@@ -59,7 +59,7 @@ Si le pides algo pequeño y preciso, se salta la propuesta y lo hace.
 | Dispositivos conocidos | Escalas medidas de 55 dispositivos de Live y 43 plugins. El agente puede aprender otros |
 | Mezclador | Volumen, paneo, envíos, mute y solo, en pistas, retornos y máster |
 | Creación | Pistas, instrumentos, efectos, clips MIDI con notas, Arrangement y marcadores |
-| Medición | Archivos WAV exportados: sonoridad, pico real, tono, mono y secciones, también frente a otro archivo. Medidores de las pistas en Live |
+| Medición | Archivos WAV exportados: sonoridad, pico real, tono, mono y secciones, también frente a otro archivo, y qué les hace el máster a los golpes. Medidores de las pistas en Live |
 | Seguridad | `--dry-run`, relectura, `undo`, `backup`, `restore` y `diff` para parámetros, mezclador, pistas y dispositivos |
 | Guías para el agente | Método de trabajo, MIDI y arreglo, automatización, mezcla, mastering y solución de problemas |
 
@@ -124,7 +124,7 @@ python3 skills/ableton-live/scripts/live.py set "Drum Bus" compressor "Ratio=4:1
 python3 skills/ableton-live/scripts/live.py backup antes.json
 python3 skills/ableton-live/scripts/live.py diff antes.json
 python3 skills/ableton-live/scripts/live.py learn "Drum Bus" compressor
-python3 skills/ableton-live/scripts/wav.py master.wav --bpm 120 --against premaster.wav
+python3 skills/ableton-live/scripts/wav.py master.wav --bpm 120 --against premaster.wav --chain
 ```
 
 `params --ranges` muestra qué valores acepta cada control. `learn` mide un dispositivo que aún no tiene escala: mueve

@@ -5,12 +5,16 @@
   wav.py FILE --bpm 120                           the same, plus a row for every 16 bars
   wav.py FILE --bpm 120 --sections 1,17,49,81     a row for each section, given the bars where they start
   wav.py FILE --against OTHER.wav [--bpm 120]     the difference in loudness, tone and sections
+  wav.py MASTER --against PREMASTER --bpm 120 --chain
+                                                  also what the chain does to the hits, and how much it distorts
 
 Standard library only. Loudness (LUFS), true peak, loudness range and tone need ffmpeg installed; without
 it, the rest is still measured and the output says what is missing.
 """
 import argparse
+import cmath
 import math
+import random
 import re
 import shutil
 import struct
@@ -20,9 +24,13 @@ from array import array
 from concurrent.futures import ThreadPoolExecutor
 from operator import mul
 from pathlib import Path
+from statistics import median
 
 STEP = 0.1                                         # seconds: the grid of every measurement
 BANDS = ((20, 60), (60, 120), (120, 400), (400, 2000), (2000, 6000), (6000, 18000))
+DIRT = BANDS[2:4]                                  # where distortion of kick and bass is heard
+SIZE = 4096                                        # samples of each spectrum
+FRAMES = 400                                       # spectra per section, spread over it
 
 
 class WavError(Exception):
@@ -69,7 +77,8 @@ def header(f, name):
         raise WavError(f"{name}: only mono or stereo WAV of 16, 24 or 32 bits is supported")
     left = Path(f.name).stat().st_size - f.tell()  # some exports leave the size at zero or at its maximum
     size = min(size, left) if size else left
-    return dict(rate=rate, channels=channels, bits=bits, float=code == 3, frames=size // (channels * bits // 8))
+    return dict(rate=rate, channels=channels, bits=bits, float=code == 3, frames=size // (channels * bits // 8),
+                at=f.tell())
 
 
 def samples(data, bits, is_float):
@@ -180,6 +189,133 @@ def measure(path, with_ffmpeg):
     return dict(w, loud=loud, bands=bands, all=level(w["rows"]))
 
 
+# ── What a chain does ──────────────────────────────────────────────────────
+def fft(x):
+    """Radix 2, for lengths that are powers of two, from 4."""
+    n = len(x)
+    if n == 4:                                     # most of the time goes in the shortest ones
+        a, b, c, d = x
+        p, q, r, t = a + c, a - c, b + d, (b - d) * -1j
+        return [p + r, q + t, p - r, q - t]
+    even, odd = fft(x[0::2]), fft(x[1::2])
+    if n not in fft.turns:
+        fft.turns[n] = [cmath.exp(-2j * cmath.pi * k / n) for k in range(n // 2)]
+    odd = list(map(mul, fft.turns[n], odd))
+    return [a + b for a, b in zip(even, odd)] + [a - b for a, b in zip(even, odd)]
+
+
+fft.turns = {}
+
+
+def mono(f, w, start, n):
+    """n samples from start, with both channels added."""
+    frame = w["channels"] * w["bits"] // 8
+    f.seek(w["at"] + start * frame)
+    x, full = samples(f.read(n * frame), w["bits"], w["float"])
+    return [(l + r) / 2 / full for l, r in zip(x[0::2], x[1::2])] if w["channels"] == 2 else [v / full for v in x]
+
+
+def both(x, y):
+    """The spectra of two real signals, from a single transform."""
+    n = len(x)
+    z = fft([complex(a * h, b * h) for a, b, h in zip(x, y, hann(n))])
+    back = [z[0]] + z[:0:-1]
+    return [(a + b.conjugate()) / 2 for a, b in zip(z, back)], [(a - b.conjugate()) / 2j for a, b in zip(z, back)]
+
+
+def hann(n):
+    if n not in hann.windows:
+        hann.windows[n] = [0.5 - 0.5 * math.cos(2 * math.pi * i / n) for i in range(n)]
+    return hann.windows[n]
+
+
+hann.windows = {}
+
+
+def delay(fw, w, fo, other):
+    """Samples that w arrives later than other: plugins leave a few even when Live compensates them."""
+    shared = min(w["frames"], other["frames"])
+    n = 1 << min(14, shared.bit_length() - 1)
+    if n < 4:
+        return 0
+    cross = [0j] * n
+    for i in range(8):
+        start = (shared - n) * i // 7
+        x, y = both(mono(fo, other, start, n), mono(fw, w, start, n))
+        cross = [c + b * a.conjugate() for c, a, b in zip(cross, x, y)]
+    match = [v.real for v in fft([c.conjugate() for c in cross])]
+    best = max(range(n), key=match.__getitem__)
+    return best - n if best > n // 2 else best
+
+
+def added(fw, w, fo, other, first, last, late):
+    """Power that no gain, delay or fixed EQ of the original explains, next to the signal, for each band of DIRT."""
+    first, last = max(first, -late, 0), min(last, other["frames"], w["frames"] - late)
+    count = min(FRAMES, (last - first - SIZE) // (SIZE // 2) + 1)
+    if count < 8:
+        return None
+    bins = [range(math.ceil(a * SIZE / w["rate"]), math.ceil(b * SIZE / w["rate"])) for a, b in DIRT]
+    lo, hi = bins[0][0], min(bins[-1][-1] + 1, SIZE // 2)
+    xx, yy, xy, used = [0.0] * (hi - lo), [0.0] * (hi - lo), [0j] * (hi - lo), 0
+    # Even steps can fall in time with the music and always read the same point of the beat
+    rng, step = random.Random(1), (last - first - SIZE) / count
+    for i in range(count):
+        start = first + int((i + rng.random()) * step)
+        a, b = mono(fo, other, start, SIZE), mono(fw, w, start + late, SIZE)
+        if sum(map(mul, a, a)) / SIZE < 1e-7:      # below -70 dB there is only noise to compare
+            continue
+        x, y = both(a, b)
+        x, y, used = x[lo:hi], y[lo:hi], used + 1
+        xx = [s + abs(p) ** 2 for s, p in zip(xx, x)]
+        yy = [s + abs(q) ** 2 for s, q in zip(yy, y)]
+        xy = [s + q * p.conjugate() for s, p, q in zip(xy, x, y)]
+    if used < 8:
+        return None
+    rest = [max(q - abs(c) ** 2 / p, 0.0) * used / (used - 1) if p > 0 else q for p, q, c in zip(xx, yy, xy)]
+    out = []
+    for band in bins:
+        inside = slice(band[0] - lo, band[-1] + 1 - lo)
+        whole = sum(yy[inside])
+        out.append(min(power_db(sum(rest[inside]) / whole), 0.0) if whole > 0 else None)
+    return out
+
+
+def hits(w, t0, t1, beat):
+    """How far the peak of a beat rises over its level: the median of the section."""
+    while beat < 0.4:                              # the grid is too coarse for shorter windows
+        beat *= 2
+    found = []
+    for i in range(int((t1 - t0) / beat + 0.01)):
+        rows = w["rows"][round((t0 + i * beat) / STEP):round((t0 + (i + 1) * beat) / STEP)]
+        rms = level(rows)["rms"] if rows else -120
+        if rms > -70:
+            found.append(db(max(q["peak"] for q in rows)) - rms)
+    return median(found) if found else None
+
+
+def chain(w, other, rows, bar, beats):
+    """Compare each section of the processed file with the same audio before the chain."""
+    if w["rate"] != other["rate"]:
+        raise WavError("--chain needs both files at the same sample rate")
+    print(f"Chain      {'bars':>9}  {'hits':>8}" + "".join(f"  {f'{a}–{b} Hz':>11}" for a, b in DIRT))
+    seen = []
+    with open(w["path"], "rb") as fw, open(other["path"], "rb") as fo:
+        late = delay(fw, w, fo, other)
+        for q in rows:
+            t0, t1 = q["time"], min((q["end"] - 1) * bar, w["seconds"], other["seconds"])
+            after, before = (hits(x, t0, t1, bar / beats) for x in (w, other))
+            dirt = added(fw, w, fo, other, round(t0 * w["rate"]), round(t1 * w["rate"]), late)
+            seen += [dirt[0]] if dirt and dirt[0] is not None else []
+            change = None if None in (after, before) else after - before
+            print(f"           {q['start']:>4}–{q['end'] - 1:<4}  {show(change, ' dB', True):>8}"
+                  + "".join(f"  {'none' if v is not None and v < -90 else show(v, ' dB'):>11}"
+                            for v in dirt or [None] * len(DIRT)))
+    print("  hits: how much the peak of each beat changes over its level; negative is flattened.\n"
+          "  Hz: what the chain adds next to the signal, distortion and gain movement; closer to 0 is more.")
+    if seen and median(seen) > -3:
+        print("  ← these files do not look like the same audio before and after a chain, or they start at different places")
+
+
 # ── Report ─────────────────────────────────────────────────────────────────
 def clock(seconds):
     return f"{int(seconds // 60)}:{seconds % 60:04.1f}"
@@ -240,6 +376,9 @@ def main():
     ap.add_argument("--bpm", type=float, help="tempo, to count in bars")
     ap.add_argument("--meter", default="4/4")
     ap.add_argument("--sections", help="bars where each section starts, such as 1,17,49; needs --bpm")
+    ap.add_argument("--chain", action="store_true",
+                    help="the --against file is this same audio before the chain: show what happens to the hits and the "
+                         "distortion added; needs --bpm")
     a = ap.parse_args()
     try:
         run(a)
@@ -252,6 +391,8 @@ def run(a):
         raise WavError("The tempo goes from 20 to 999 BPM")
     if a.sections and not a.bpm:
         raise WavError("--sections counts in bars, so it needs --bpm")
+    if a.chain and not (a.against and a.bpm):
+        raise WavError("--chain needs --against with the file before the chain, and --bpm")
     bar = bar_seconds(a) if a.bpm else None
     starts = None
     if a.sections:
@@ -293,6 +434,8 @@ def run(a):
             gap = q[key] - p[key] if p and None not in (q[key], p[key]) else None
             print(f"           {q['start']:>4}–{q['end'] - 1:<4}  {clock(q['time']):>6}  {show(q[key]):>6}  {show(q['peak']):>6}"
                   f"  {q['loss']:>6.2f} dB" + (f"  {show(gap, ' dB', True)}" if other else ""))
+        if a.chain:
+            chain(w, other, rows, bar, int(a.meter.split("/")[0]))
     if not with_ffmpeg:
         print("Not measured, because ffmpeg is not installed: loudness (LUFS), true peak, range and tone")
 
