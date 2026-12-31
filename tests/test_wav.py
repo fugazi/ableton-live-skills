@@ -1,6 +1,9 @@
 """Runs wav.py as a command on small files made here, with known levels."""
+import importlib.util
 import math
 import os
+import random
+import re
 import shutil
 import struct
 import subprocess
@@ -8,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parent.parent / "skills" / "ableton-live" / "scripts" / "wav.py"
 RATE = 8000
@@ -118,6 +122,72 @@ class Wav(unittest.TestCase):
         self.fails("separated by commas", good, "--sections", "a", "--bpm", "120")
         self.fails("20 to 999", good, "--bpm", "0")
         self.fails("4/4 or 6/8", good, "--bpm", "120", "--meter", "4")
+
+    def chain(self, after, before, *args, bits=24):
+        """The first row under Chain, as numbers: change of the hits, and what was added in each band."""
+        out = self.ok(wav(self.home / "after.wav", after, bits=bits), "--against", wav(self.home / "before.wav", before, bits=bits),
+                      "--bpm", "120", "--chain", *args)
+        row = re.search(r"^Chain.*\n +\d+–\d+ +(\S+)(?: dB)? +(\S+)(?: dB)? +(\S+)", out, re.M)
+        self.assertIsNotNone(row, out)
+        return [float(v) if re.fullmatch(r"[+-]?[\d.]+", v) else v for v in row.groups()], out
+
+    def test_chain_ignores_gain_and_delay_but_finds_what_was_added(self):
+        rng = random.Random(1)
+        noise = lambda: [rng.uniform(-0.2, 0.2) for _ in range(8 * RATE)]
+        x, dirt = noise(), noise()
+        for late in (0, 7, -7):
+            with self.subTest(late=late):
+                moved = ([0.0] * late + x[:-late]) if late > 0 else x[-late:] + [0.0] * -late
+                (hits, low, high), out = self.chain([2 * v for v in moved], x)
+                self.assertAlmostEqual(hits, 0, delta=0.2)
+                for v in (low, high):
+                    self.assertTrue(v == "none" or v < -60, out)
+                self.assertNotIn("do not look like the same audio", out)
+                # A tenth of the amplitude is 20 dB less
+                (_, low, high), _ = self.chain([2 * (v + d / 10) for v, d in zip(moved, dirt)], x)
+                self.assertAlmostEqual(low, -20, delta=1.5)
+                self.assertAlmostEqual(high, -20, delta=1.5)
+
+    def test_chain_measures_flattened_hits(self):
+        """A click over a quiet tone: with half the click, its peak is almost 6 dB closer to the level."""
+        x = tone(8, -30)
+        loud, soft = list(x), list(x)
+        for i in range(0, len(x), RATE // 2):
+            loud[i], soft[i] = 0.5, 0.25
+        (hits, _, _), _ = self.chain(soft, loud)
+        level = lambda click: 10 * math.log10(0.001 / 2 + click ** 2 / (RATE / 2))
+        self.assertAlmostEqual(hits, -6.02 - level(0.25) + level(0.5), delta=0.1)
+
+    def test_chain_reads_every_point_of_the_beat(self):
+        """Noise added in the first quarter of each beat. With as many readings as beats, even steps would always land
+        on the noise, or never."""
+        spec = importlib.util.spec_from_file_location("wav_script", SCRIPT)
+        script = importlib.util.module_from_spec(spec)
+        with mock.patch.object(sys, "dont_write_bytecode", True):
+            spec.loader.exec_module(script)
+        rng, beat, script.FRAMES = random.Random(3), 10000, 120
+        x = [rng.uniform(-0.2, 0.2) for _ in range((script.FRAMES - 1) * beat + script.SIZE)]
+        y = [v + rng.uniform(-0.2, 0.2) if i % beat < beat // 4 else v for i, v in enumerate(x)]
+        paths = [Path(wav(self.home / f"{n}.wav", v, bits=16)) for n, v in (("y", y), ("x", x))]
+        after, before = map(script.read, paths)
+        with open(paths[0], "rb") as fa, open(paths[1], "rb") as fb:
+            found = script.added(fa, after, fb, before, 0, len(x), 0)
+        for v in found:                                                       # a quarter of the power: 0.25 / 1.25
+            self.assertAlmostEqual(v, -7, delta=1)
+
+    def test_chain_problems(self):
+        rng = random.Random(2)
+        noise = lambda: [rng.uniform(-0.2, 0.2) for _ in range(8 * RATE)]
+        self.assertIn("do not look like the same audio", self.chain(noise(), noise())[1])
+        (hits, low, high), out = self.chain([0.0] * RATE * 4, [0.0] * RATE * 4)
+        self.assertEqual([hits, low, high], ["–"] * 3, out)
+        tiny = wav(self.home / "tiny.wav", [0.1] * 3)
+        self.assertIn("–", self.ok(tiny, "--against", tiny, "--bpm", "120", "--chain"))
+        a, slow = wav(self.home / "a.wav", tone(1, -6)), wav(self.home / "b.wav", tone(1, -6), rate=4000)
+        self.assertIn("–", self.ok(a, "--against", a, "--bpm", "120", "--chain"))       # too short to compare
+        self.fails("needs --against", a, "--chain", "--bpm", "120")
+        self.fails("needs --against", a, "--chain", "--against", a)
+        self.fails("same sample rate", a, "--chain", "--against", slow, "--bpm", "120")
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
     def test_loudness_and_tone(self):

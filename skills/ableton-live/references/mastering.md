@@ -2,7 +2,7 @@
 
 # Premaster and master
 
-Starting points, not a recipe. This workflow was followed from start to finish on one electronic track, in Live 12.4.
+Starting points, not a recipe. This workflow was followed from start to finish on two electronic tracks, in Live 12.4.
 Adapt the numbers to the music, and let the user judge the sound.
 
 ## Contents
@@ -12,6 +12,7 @@ Adapt the numbers to the music, and let the user judge the sound.
 - DC offset
 - Mastering in Live
 - Measuring the file
+- After listening to the master
 
 ## Premaster for an engineer
 
@@ -95,3 +96,44 @@ is measured and the output says what is missing. Without `--sections`, there is 
 - **Ending**: the tail fades to silence and is not cut.
 
 Report what was measured and what was estimated, and ask the user to listen on more than one system.
+
+When the other file is this same song **before the chain**, add `--chain`. It shows, for each section, what the chain does:
+
+```text
+Chain           bars      hits   120–400 Hz  400–2000 Hz
+              17–32    -1.1 dB     -30.2 dB     -29.1 dB
+              33–64    -2.0 dB     -25.7 dB     -26.6 dB
+```
+
+- **Hits**: how much the peak of each beat changed over its level. -2 dB means the chain flattens the hits by 2 dB.
+- **Hz**: what the chain adds next to the signal, once gain, delay and fixed EQ are removed. Closer to 0 is more. It counts
+  distortion and also the movement of compressors, so use it to compare sections and versions, not as an absolute figure.
+- It reads 400 moments of each section, so a difference of about 1 dB means nothing. It adds 10 to 20 seconds.
+
+## After listening to the master
+
+The user hears the master on headphones and monitors, and returns with notes such as "the kick is too loud at 0:33".
+
+1. Turn each time into a bar, and measure the premaster and the master there. MP3 at 320 kbps was not the cause of any
+   problem here, but check it if the notes come from one.
+2. Decide where the problem starts:
+
+   | What the user hears | Where to fix it |
+   |---|---|
+   | One element is too loud, or covers another | The mix. The chain cannot move one element alone |
+   | One element is harsh, and it already is in the premaster | That track: see "Clicks and low cuts" in [mixing.md](mixing.md) |
+   | Harsh or crushed hits only in the master | The chain, and the peaks that push it |
+
+3. Work on copies of both sets. Change one thing at a time, and keep what the user already liked.
+4. Export a new premaster with a new number, load it in the mastering set, and compare it by sections with the previous
+   one. If only the intended sections changed, the user listens again.
+5. If two adjustments of the chain do not solve a note about one element, go back to the mix.
+
+**Cleaner hits.** Lower the Drive of the saturator, and raise the input of the limiter to recover the loudness, 1 dB at a
+time. Between two versions of a track, with 3.5 dB less Drive and 2 dB more at the limiter, the master was 1.7 LU quieter
+and the chain added 2 to 4 dB less between 120 and 400 Hz in the sections with bass. Part of that came from a better mix.
+Watch the gain reduction of the limiter: it now does more work. This does not lower a kick that stands out: with less
+saturation it is flattened less.
+
+When the user is happy, say which premaster is the final one. Old versions copied into the project folder may still be
+used by clips: check before suggesting to delete them.

@@ -8,6 +8,8 @@ Starting points, not rules. Adapt them to the genre, the tempo and what the mete
 
 - Gain and order
 - Bus compression
+- An element that stands out
+- Clicks and low cuts
 - Comparing with and without
 - Measuring a passage
 - Looking at the screen
@@ -30,6 +32,26 @@ Starting points, not rules. Adapt them to the genre, the tempo and what the mete
 - **Level before a compressor.** Lowering the signal that enters it also lowers its reduction, so the output barely moves:
   at 4:1, 1 dB less at the input was 0.3 dB less in the mix. To change the level of the group, use the compressor's Output.
 - A threshold cannot be copied from a recipe: lower it until you see the reduction you want (1 to 3 dB for glue).
+
+## An element that stands out
+
+A part can seem louder in one section without being louder. A kick measured the same through a whole track, but alone it
+rose 13.8 dB over the gap between hits, and 8.4 dB once the bass came in. The user heard it "too loud" only in the first.
+
+- Compare its level in both sections before lowering it everywhere, and then compare the hit with what is left between hits.
+- If only the context changes, automate its fader for that section, with a slow ramp back: 1.5 dB less than in the
+  rest of the song was enough there. See [automation.md](automation.md).
+- A sidechain that listens before the fader (Pre FX or Post FX) keeps pumping the same after a fader move. One set to
+  Post Mixer does not.
+
+## Clicks and low cuts
+
+- A sample that starts abruptly makes a click, and saturation turns it into something crisp. In Simpler, moving the
+  volume Attack from 0 to 1 ms took about 9 dB from 1–3 kHz in a kick and left its body as it was.
+- Any device change on a track that feeds a sidechain also changes what the sidechain hears.
+- A low cut turns the phase around its frequency, so kick and bass add up in another way. Raising one from 28 to 35 Hz on
+  a kick tuned to 55 Hz took 0.4 dB from its note, but in the next export the peaks with the bass were 0.6 dB higher.
+  Measure the sum, not only the track.
 
 ## Comparing with and without
 

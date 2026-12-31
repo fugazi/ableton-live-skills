@@ -62,5 +62,10 @@ Limits:
   Live can do it a few seconds after the import, so a first reading may still look right: compare the length of the clip
   with the file again at the end. The script cannot change Warp: ask the user to switch it off in the clip
   view and to put the start marker at the beginning. Copy the clip to the Arrangement only after that.
+- With Warp off, the start marker can still be some milliseconds late, or far into the song after a careless drag, and the
+  length that the script reads does not always show it. Read **Start** in the clip view: it must be 0. After exporting,
+  `wav.py --against` says if the lengths differ.
+- Copying a clip a few milliseconds shorter over an older one leaves a sliver of the old one at the end. If that part is
+  silent it does no harm; otherwise ask the user to delete it.
 - The script cannot draw automation. Build risers from clips with rising velocity, or see
   [automation.md](automation.md).
