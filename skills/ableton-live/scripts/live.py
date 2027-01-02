@@ -1338,11 +1338,25 @@ def file_seconds(path, known={}):
     return known[path]
 
 
-def clip_state(c):
+def warped_speed(c, bpm):
+    """How fast a clip with Warp plays its file: 1 is the natural speed. None if the markers do not say it."""
+    marks = [(m["beat_time"], m["sample_time"]) for m in c.get("warp_markers") or []]
+    first, last = c.get("loop_start"), c.get("loop_end")
+    if len(marks) < 2 or None in (first, last) or last <= first:
+        return None
+
+    def second(beat):                              # outside the markers, the nearest two decide
+        (x0, y0), (x1, y1) = next((q for q in zip(marks, marks[1:]) if beat <= q[1][0]), marks[-2:])
+        return y0 + (beat - x0) * (y1 - y0) / (x1 - x0) if x1 > x0 else y0
+    return (second(last) - second(first)) / ((last - first) * 60 / bpm)
+
+
+def clip_state(c, bpm):
     """What the clip does, and what looks like an accident."""
     facts, problems = [], []
     if c.get("warping"):
-        facts.append("Warp on")
+        speed = warped_speed(c, bpm)
+        facts.append("Warp on" + (f", plays at {speed * 100:.1f} % of its speed" if speed and abs(speed - 1) > 0.0005 else ""))
     if c.get("looping"):
         facts.append("Loop on")
     length, reason = file_seconds(c["file_path"]) if c.get("file_path") else (None, None)
@@ -1353,6 +1367,10 @@ def clip_state(c):
             problems.append(f"starts {c['loop_start']:.3f} s into the file")
         if length and length - c["loop_end"] > 0.001:
             problems.append(f"ends {length - c['loop_end']:.3f} s before the file does")
+        # Live keeps the length that a Session clip had with Warp, and its copies take that length
+        short = c["loop_end"] - c["loop_start"] - c["length"] * 60 / bpm if "start_time" not in c and c.get("length") else 0
+        if short > 0.01:
+            problems.append(f"a new copy to the Arrangement would end {short:.3f} s early")
     return facts, problems
 
 
@@ -1361,7 +1379,8 @@ def cmd_clips(a):
     unit = 4 / now["signature_denominator"]
     per_bar = now["signature_numerator"] * unit
     place = lambda beat: bar_text(beat, per_bar, unit)
-    tracks, found = snapshot()["tracks"], 0
+    state = lambda c: clip_state(c, now["tempo"])
+    tracks, found, warped, listed, empty = snapshot()["tracks"], 0, 0, 0, []
     if a.track is not None:
         shown = [pick(tracks, a.track, "track")]
     else:
@@ -1375,7 +1394,7 @@ def cmd_clips(a):
                 continue
             last = line[-1] if line else None
             if last and abs(last["end"] - c["start_time"]) < 0.005 and last["clip"]["name"] == c["name"] \
-                    and clip_state(last["clip"]) == clip_state(c):
+                    and state(last["clip"]) == state(c):
                 last.update(end=c["end_time"], times=last["times"] + 1)        # a loop copied many times
             else:
                 line.append(dict(clip=c, start=c["start_time"], end=c["end_time"], times=1))
@@ -1383,13 +1402,13 @@ def cmd_clips(a):
         if rows:
             print(f"{t['index']:>3} {t['name']}" + (" [M]" if t.get("mute") else ""))
         for where, c, times in rows:
-            facts, problems = clip_state(c)
-            found += bool(problems)
+            facts, problems = state(c)
+            found, warped, listed = found + bool(problems), warped + bool(c.get("warping")), listed + 1
             print(f"      {where:<20} {c['name']}" + (f" ×{times}" if times > 1 else "")
                   + "".join(f"  · {x}" for x in facts) + "".join(f"  ← {x}" for x in problems))
     if a.track is None:
         spans = sorted((c["start_time"], c["end_time"]) for t in tracks if not t.get("mute") for c in t.get("arrangement_clips") or [])
-        empty, end = [], 0.0
+        end = 0.0
         for start, stop in spans:
             if start - end > 0.01:
                 empty.append(f"{place(end)} – {place(start)}")
@@ -1397,7 +1416,12 @@ def cmd_clips(a):
         if spans:
             print(f"Arrangement: ends at {place(end)}" + (f"; no clip at {', '.join(empty)}" if empty else "; no empty space")
                   + " (muted tracks left out)")
-    print(f"{found} to check, unless they were cut on purpose" if found else "Nothing to check")
+    notes = [f"{found} to check, unless they were cut on purpose"] if found else []
+    notes += [f"{warped} with Warp on: right for a loop, not for a whole song"] if warped else []
+    notes += [f"{len(empty)} empty {'place' if len(empty) == 1 else 'places'} in the Arrangement"] if empty else []
+    print("; ".join(notes) or "Nothing to check")
+    if listed:
+        print("A start marker moved by hand cannot be read: look at Start in the clip view")
 
 
 # ── Meters ─────────────────────────────────────────────────────────────────

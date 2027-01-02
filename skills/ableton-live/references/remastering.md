@@ -82,7 +82,8 @@ Find those chords in bars of the groove where the kick is absent, or separate th
    ```bash
    python3 SKILL/scripts/live.py clips
    ```
-   Expect Warp off, no late starts, no cut ends, and no empty space between sections.
+   Expect Warp off, no late starts, no cut ends, and no empty space between sections. Look also at Start in the clip view,
+   because a marker moved by hand is not listed.
 3. Use one track for the grooves and another for the quiet parts, and send both to a track with the chain. Then the user can
    lower the groove without touching the rest.
 4. **Start the sound at 1.1.1**, with no silence before it. To move the whole song, see "Moving everything" in

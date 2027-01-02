@@ -89,8 +89,8 @@ rack, copy the values:
    python3 SKILL/scripts/live.py restore chain.json --track "Chain" --to "Chain 2" --dry-run
    python3 SKILL/scripts/live.py restore chain.json --track "Chain" --to "Chain 2"
    ```
-   It refuses if the devices are not the same, and `live.py undo` goes back. This was tested only on a simulated Live: compare
-   a few values with `live.py params`.
+   It refuses if the devices are not the same, and `live.py undo` goes back. The level, pan and
+   sends of the track are not copied: it lists them.
 4. Look at each plugin window once. A backup holds the parameters that Live exposes, and not modes that are not parameters,
    samples, or plugin controls that were never configured.
 

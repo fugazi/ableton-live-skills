@@ -71,16 +71,21 @@ python3 SKILL/scripts/live.py clips                  # every audio clip, in Sess
 python3 SKILL/scripts/live.py clips --track "Groove"
 ```
 
-- **Warp on.** Live can switch it on, at a wrong tempo, some seconds after the import, so read again at the end. No command
-  changes Warp or Loop: the user switches them off in the clip view.
-- **"starts 0.232 s into the file".** With Warp off, the start marker can still be late: by milliseconds, or far into the song
-  after a careless drag. The user puts Start at 0 in the clip view. Copy the clip to the Arrangement only after that.
-- **"ends 0.5 s before the file does".** Copies to the Arrangement were seen ending up to 2 beats early. Drag the right edge of
-  the clip: Live stops by itself at the end of the file.
+- **"Warp on, plays at 125.0 % of its speed".** Live can switch Warp and Loop on, at a wrong tempo, some seconds after the
+  import, so read again at the end. That is right for a loop, and wrong for a whole song. No command changes Warp or Loop: the
+  user switches them off in the clip view.
+- **"starts 0.232 s into the file".** Live can also leave the start late after the import, or an Arrangement clip can be cut at
+  its left edge. In the Session clip, the user puts Start at 0. Copy it to the Arrangement only after that.
+- **The start marker can be wrong and not be listed.** When only the marker was dragged, the script still reads 0, in Session
+  and in the copies. Before copying, look at **Start** in the clip view: it must be 0.
+- **"a new copy to the Arrangement would end 0.5 s early".** With Warp off, a Session clip can keep the length that it had with
+  Warp, and its copies take that length. Copy it, and then drag the right edge of the copy: Live stops by itself at the end of
+  the file. The Session clip is still listed afterwards.
+- **"ends 0.5 s before the file does"** is that same cut, in a copy that is already there.
 - **"no clip at 33.1.1 – 34.1.1"** lists the places where no track has a clip. Muted tracks do not count.
 
 `clips` reads the length of WAV files only; for other formats it cannot tell if the end is cut. With Warp or Loop on, it does
-not check the start and the end either. A clip cut on purpose is also listed: compare with what the user wanted.
+not check the start and the end. A clip cut on purpose is also listed: compare with what the user wanted.
 
 Copying a clip a few milliseconds shorter over an older one leaves a sliver of the old one at the end. If that part is
 silent it does no harm; otherwise ask the user to delete it.
