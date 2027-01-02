@@ -18,6 +18,8 @@
 | "The set changed" on undo | The track or device was moved, renamed or deleted | Nothing was written. Set the values by hand from the file in `~/.ableton-live-skill/undo/` |
 | "Connection reset by peer" | Too many `live.py` processes at once | Run them one after another, or use `call_many`; see [capabilities.md](capabilities.md) |
 | `diff` or `mix` shows a change nobody made | The control has automation and the playhead moved | See [automation.md](automation.md) |
+| The song starts late, or a part is missing, after importing audio | Warp, the start marker or the end of a clip | `live.py clips`; see "Long audio files" in [midi-arrangement.md](midi-arrangement.md) |
+| "needs the same devices, in the same order" | `restore --to` a track with another chain | Load or move the devices, or ask the user to delete the ones that are left over |
 | Arrangement clips are silent | The track is armed, or Session clips are playing over it | Disarm it; ask the user to press Back to Arrangement |
 | `clang++` not found | Command Line Tools missing | The user can run `xcode-select --install` |
 

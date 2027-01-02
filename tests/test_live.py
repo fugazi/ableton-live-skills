@@ -3,6 +3,7 @@ import gzip
 import json
 import os
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -196,6 +197,65 @@ class Shared(Case):
         self.ok("restore", file)
         self.assertEqual(self.bus("Ratio"), 0.0)
         self.assertIn("0 changes", self.ok("diff", file))
+
+    def test_restore_to_another_track(self):
+        """A chain travels to another set, where its track has another name and another place."""
+        file = str(self.home / "copy.json")
+        self.ok("set", "drum bus", "ssl", "Ratio=4:1", "Thresh=-6 dB")
+        self.ok("backup", file)
+        bus = self.live.tracks.pop(1)
+        new = dict(bus, name="Drums", devices=[dict(d, params=[dict(q) for q in d["params"]]) for d in bus["devices"]])
+        self.live.tracks.append(new)
+        for p, v in zip(new["devices"][0]["params"][1:], (0.0, 1.0)):
+            p["value"] = v
+        values = lambda: [round(p["value"], 4) for p in new["devices"][0]["params"]]
+        self.live.log.clear()
+        self.assertIn("2 parameters to restore", self.ok("restore", file, "--track", "2 Drum Bus", "--to", "Drums", "--dry-run"))
+        self.assertEqual(self.live.log, [])
+        new["volume"] = -3
+        out = self.ok("restore", file, "--track", "2 Drum Bus", "--to", "Drums")
+        self.assertEqual(values(), [1.0, 0.5, 0.3])
+        self.assertIn("Drums › Mixer › Volume: 0.0 dB → -3.0 dB", out)
+        self.assertIn("do not travel in a backup", out)
+        self.assertEqual({q[0] for q in self.live.log}, {"Ratio", "Thresh"})           # nothing else was touched
+        self.ok("undo")
+        self.assertEqual(values(), [1.0, 0.0, 1.0])
+
+    def test_restore_to_a_track_that_is_not_ready(self):
+        file = str(self.home / "copy.json")
+        self.ok("backup", file)
+        self.live.log.clear()
+        self.fails("needs the same devices", "restore", file, "--track", "2 Drum Bus", "--to", "Pad")
+        self.fails("needs the same devices", "restore", file, "--track", "2 Drum Bus", "--to", "Kick")
+        self.fails("--to needs --track", "restore", file, "--to", "Pad")
+        self.fails("matches nothing", "restore", file, "--track", "Nobody", "--to", "Pad")
+        self.assertEqual(self.live.log, [])
+
+    def test_clips(self):
+        song = str(self.home / "song.wav")
+        rate, seconds = 1000, 16                                               # 32 beats at 120 BPM
+        data = bytes(rate * seconds * 2)
+        head = b"fmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16) + b"data" + struct.pack("<I", len(data))
+        Path(song).write_bytes(b"RIFF" + struct.pack("<I", 4 + len(head) + len(data)) + b"WAVE" + head + data)
+        clip, tracks = self.live.audio, self.live.tracks
+        tracks[0]["session"] = [clip("Song", 0, 32, file_path=song, warping=True, loop_end=32.0)]
+        tracks[0]["arrangement"] = [clip("Song", 0, 32, file_path=song)]
+        self.assertIn("Nothing to check", self.ok("clips"))
+        tracks[1]["arrangement"] = [clip("Loop", 40 + 4 * n, 44 + 4 * n, looping=True, warping=True) for n in range(3)]
+        tracks[2]["arrangement"] = [clip("Song", 64, 93.0063, file_path=song, loop_start=0.5, loop_end=15.003),
+                                    clip("Lost", 0, 8, file_path=str(self.home / "gone.wav"))]
+        out = self.ok("clips")
+        for text in ("slot 0               Song  · Warp on\n", "1.1.1 – 9.1.1        Song\n",
+                     "11.1.1 – 14.1.1      Loop ×3  · Warp on  · Loop on\n",
+                     "17.1.1 – 24.2.1+     Song  ← starts 0.500 s into the file  ← ends 0.997 s before the file does",
+                     "Lost  ← file not found", "ends at 24.2.1+; no clip at 9.1.1 – 11.1.1, 14.1.1 – 17.1.1", "2 to check"):
+            self.assertIn(text, out)
+        tracks[2]["mute"] = True
+        self.assertIn("ends at 14.1.1; no clip at 9.1.1 – 11.1.1 (muted", self.ok("clips"))
+        out = self.ok("clips", "--track", "kick")
+        self.assertNotIn("Loop", out)
+        self.assertNotIn("Arrangement:", out)
+        self.assertEqual(self.live.log, [])
 
     def test_diff_sees_devices_and_tracks(self):
         file = str(self.home / "copy.json")
@@ -476,6 +536,18 @@ class Script19(Shared):
         self.assertIn("internal volume", out)
         self.live.main["devices"].pop()
         self.assertIn("\n1 changes", self.ok("diff", file))                          # one line for the whole rack
+
+    def test_restore_to_reaches_racks_and_the_main_track(self):
+        self.add_racks()
+        file = str(self.home / "copy.json")
+        self.ok("backup", file)
+        self.live.tracks[0]["devices"] = self.live.main["devices"]
+        self.live.main["devices"] = []
+        self.gain["params"][0]["value"], self.limiter["params"][0]["value"] = 0.9, 0.9
+        for name in ("main", "master"):
+            self.assertIn("2 parameters to restore", self.ok("restore", file, "--track", name, "--to", "Kick", "--dry-run"))
+        self.ok("restore", file, "--track", "main", "--to", "Kick")
+        self.assertEqual([d["params"][0]["value"] for d in (self.gain, self.limiter)], [0.5, 0.5])
 
     def test_undo_inside_a_rack_refuses_when_it_changed(self):
         self.add_racks()

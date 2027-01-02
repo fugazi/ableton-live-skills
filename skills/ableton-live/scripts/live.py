@@ -9,6 +9,7 @@ Read
   live.py map [--racks] [--json]          tracks, devices, clips, returns and main
   live.py params TRACK DEVICE [--ranges]  parameter values in real units, and what each accepts
   live.py find TEXT --category CAT        search Live's browser (1.9+)
+  live.py clips [--track T]               audio clips: Warp, a late start, a cut end, and bars where nothing plays
   live.py automation FILE.als [--track T]  Arrangement automation in a saved set (Live not needed)
   live.py listen [--bars 4] [--at BAR]    play, read every track's meters and stop (1.9+)
 
@@ -24,6 +25,8 @@ Safety
   live.py backup [FILE]                   save every exposed parameter, the mixer and the device order
   live.py diff FILE                       compare the set with a backup
   live.py restore FILE [--track T]        go back to the backup's device parameters (not the mixer)
+  live.py restore FILE --track T --to TRACK   copy the values of a track, also from another set, to one with the
+                                          same devices
   live.py learn TRACK DEVICE              measure any device through Live (1.9+, stopped; moves its controls)
   live.py raw COMMAND ['{"json": 1}']     send any Remote Script command
 
@@ -33,7 +36,7 @@ the path that "map" shows: 0/1/2 is device 2, in chain 1, of the rack at positio
 "set" takes real values ("Threshold=-6 dB"): with script 1.9+, for any device; with
 older ones, when a measured scale exists. --raw takes Live's internal values (usually 0 to 1).
 """
-import argparse, difflib, gzip, json, math, os, re, select, signal, socket, sys, time, zlib
+import argparse, difflib, gzip, json, math, os, re, select, signal, socket, struct, sys, time, zlib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -169,8 +172,8 @@ def all_tracks(s=None):
             + [dict(t, type="return") for t in s.get("return_tracks", [])] + [main])
 
 
-def find_track(key):
-    tracks = all_tracks()
+def find_track(key, s=None):
+    tracks = all_tracks(s)
     if str(key).isdigit():
         tracks = [t for t in tracks if t["type"] == "track"]
     elif str(key).lower() in ("main", "master"):
@@ -861,10 +864,37 @@ def cmd_backup(a):
     print(f"{len(flat(s))} parameters saved to {f}")
 
 
-def differences(path, only=None):
+def moved(before, only, to):
+    """The backup, with just one of its tracks in the place of another that has the same devices."""
+    if only is None:
+        raise LiveError("--to needs --track with the name of the track in the backup")
+    source, target = find_track(only, before), find_track(to)
+    want, have = ([full_name(d) for d in with_racks(t.get("devices", []))] for t in (source, target))
+    if want != have:
+        raise LiveError(f"'{target['name']}' needs the same devices, in the same order. Nothing was written.\n"
+                        f"  In the backup: {', '.join(want) or 'none'}\n  In the set: {', '.join(have) or 'none'}")
+    track = dict(source, index=target["index"], name=target["name"])
+    return {"tracks": [track] if target["type"] == "track" else [],
+            "return_tracks": [track] if target["type"] == "return" else [],
+            "master_track": track if target["type"] == "master" else {}}
+
+
+def place_in(s, track):
+    """The same track in another snapshot, as that snapshot holds it."""
+    t = next(t for t in all_tracks(s) if (t["type"], t["index"]) == (track["type"], track["index"]))
+    return t if track["type"] == "master" else [t]
+
+
+def differences(path, only=None, to=None):
     before, after = json.loads(Path(path).expanduser().read_text(encoding="utf-8")), snapshot(True)
+    if to is not None:
+        before = moved(before, only, to)
+        place = find_track(to)                     # two tracks can share the name
+        after = {"tracks": [], "return_tracks": [], "master_track": {},
+                 {"track": "tracks", "return": "return_tracks", "master": "master_track"}[place["type"]]:
+                 place_in(after, place)}
     old, now, keep = flat(before), flat(after), None
-    if only is not None:
+    if only is not None and to is None:
         keep = find_track(only)
         old = {k: v for k, v in old.items() if (k[0], k[2]) == (keep["type"], keep["name"])}
     diff = [(k, v, now[k]) for k, v in old.items() if k in now and abs(v["value"] - now[k]["value"]) > 1e-4]
@@ -891,7 +921,7 @@ def out_of_reach(key):
 
 
 def cmd_restore(a):
-    diff, missing, others = differences(a.file, a.track)
+    diff, missing, others = differences(a.file, a.track, a.to)
     others += [f"{k[2]} › {k[4]} › {k[6]}: in a return chain of a rack" for k, o, n in diff if out_of_reach(k)]
     diff = [(k, o, n) for k, o, n in diff if n.get("is_enabled", True) and not out_of_reach(k)]    # the rest follow a macro
     changes = [dict(type=k[0], track=k[1], track_name=k[2], device=k[3], device_name=k[4].split(" › ")[-1], index=n["index"], name=f"{k[4]} › {k[6]}",
@@ -900,12 +930,19 @@ def cmd_restore(a):
     if a.dry_run or not changes:
         print(f"{len(changes)} parameters to restore; {len(missing)} are not in the same place")
         not_restored(others)
-        return
+        return only_exposed(a)
     save_undo(changes)
     report(changes, write(changes))
-    if missing and len(differences(a.file, a.track)[1]) < len(missing):
+    if missing and len(differences(a.file, a.track, a.to)[1]) < len(missing):
         return cmd_restore(a)                      # a switch brought controls back: restore those too
     not_restored(others)
+    only_exposed(a)
+
+
+def only_exposed(a):
+    if a.to is not None:
+        print("This covers the parameters that Live exposes. Modes, samples and other settings that are not parameters "
+              "do not travel in a backup")
 
 
 def not_restored(rows):
@@ -1274,6 +1311,95 @@ def cmd_automation(a):
         print("No Arrangement automation" + (f" on tracks with '{a.track}'" if a.track else ""))
 
 
+# ── Clips ──────────────────────────────────────────────────────────────────
+def bar_text(beat, per_bar, unit):
+    """A position as Live writes it: bar.beat.sixteenth. "+" means a little later than that sixteenth."""
+    steps = beat / 0.25
+    whole = round(steps) if abs(steps - round(steps)) < 0.02 else math.floor(steps)
+    first = whole * 0.25
+    bar = math.floor(first / per_bar + 1e-9)
+    left = first - bar * per_bar
+    beats = math.floor(left / unit + 1e-9)
+    return f"{bar + 1}.{beats + 1}.{round((left - beats * unit) / 0.25) + 1}" + ("+" if steps - whole > 0.02 else "")
+
+
+def file_seconds(path, known={}):
+    """Length of a WAV file, or why it is not known. Only the header is read."""
+    if path not in known:
+        import wav
+        try:
+            with open(path, "rb") as f:
+                h = wav.header(f, Path(path).name)
+            known[path] = h["frames"] / h["rate"], None
+        except FileNotFoundError:
+            known[path] = None, "file not found"
+        except (wav.WavError, OSError, ValueError, ArithmeticError, struct.error):
+            known[path] = None, None               # another format, or a folder that cannot be read
+    return known[path]
+
+
+def clip_state(c):
+    """What the clip does, and what looks like an accident."""
+    facts, problems = [], []
+    if c.get("warping"):
+        facts.append("Warp on")
+    if c.get("looping"):
+        facts.append("Loop on")
+    length, reason = file_seconds(c["file_path"]) if c.get("file_path") else (None, None)
+    if reason:
+        problems.append(reason)
+    if not c.get("warping") and not c.get("looping") and None not in (c.get("loop_start"), c.get("loop_end")):
+        if c["loop_start"] > 0.001:                # without Warp, Live gives these in seconds of the file
+            problems.append(f"starts {c['loop_start']:.3f} s into the file")
+        if length and length - c["loop_end"] > 0.001:
+            problems.append(f"ends {length - c['loop_end']:.3f} s before the file does")
+    return facts, problems
+
+
+def cmd_clips(a):
+    now = call("get_session_info")
+    unit = 4 / now["signature_denominator"]
+    per_bar = now["signature_numerator"] * unit
+    place = lambda beat: bar_text(beat, per_bar, unit)
+    tracks, found = snapshot()["tracks"], 0
+    if a.track is not None:
+        shown = [pick(tracks, a.track, "track")]
+    else:
+        shown = tracks
+    for t in shown:
+        rows = [(f"slot {q['index']}", c, 1) for q in t.get("clip_slots") or [] for c in [q.get("clip")]
+                if c and c.get("is_audio_clip")]
+        line = []
+        for c in sorted(t.get("arrangement_clips") or [], key=lambda c: c["start_time"]):
+            if not c.get("is_audio_clip"):
+                continue
+            last = line[-1] if line else None
+            if last and abs(last["end"] - c["start_time"]) < 0.005 and last["clip"]["name"] == c["name"] \
+                    and clip_state(last["clip"]) == clip_state(c):
+                last.update(end=c["end_time"], times=last["times"] + 1)        # a loop copied many times
+            else:
+                line.append(dict(clip=c, start=c["start_time"], end=c["end_time"], times=1))
+        rows += [(f"{place(q['start'])} – {place(q['end'])}", q["clip"], q["times"]) for q in line]
+        if rows:
+            print(f"{t['index']:>3} {t['name']}" + (" [M]" if t.get("mute") else ""))
+        for where, c, times in rows:
+            facts, problems = clip_state(c)
+            found += bool(problems)
+            print(f"      {where:<20} {c['name']}" + (f" ×{times}" if times > 1 else "")
+                  + "".join(f"  · {x}" for x in facts) + "".join(f"  ← {x}" for x in problems))
+    if a.track is None:
+        spans = sorted((c["start_time"], c["end_time"]) for t in tracks if not t.get("mute") for c in t.get("arrangement_clips") or [])
+        empty, end = [], 0.0
+        for start, stop in spans:
+            if start - end > 0.01:
+                empty.append(f"{place(end)} – {place(start)}")
+            end = max(end, stop)
+        if spans:
+            print(f"Arrangement: ends at {place(end)}" + (f"; no clip at {', '.join(empty)}" if empty else "; no empty space")
+                  + " (muted tracks left out)")
+    print(f"{found} to check, unless they were cut on purpose" if found else "Nothing to check")
+
+
 # ── Meters ─────────────────────────────────────────────────────────────────
 def cmd_listen(a):
     """Read the meters of a passage. It never stops a playback that it did not start."""
@@ -1370,6 +1496,7 @@ def main():
     p = sub.add_parser("clip"); p.add_argument("track"); p.add_argument("slot", type=int)
     p.add_argument("--bars", type=float, required=True); p.add_argument("--name")
     p.add_argument("--notes", help="JSON list of notes, or - for stdin"); p.set_defaults(f=cmd_clip)
+    p = sub.add_parser("clips"); p.add_argument("--track"); p.set_defaults(f=cmd_clips)
     p = sub.add_parser("automation"); p.add_argument("file"); p.add_argument("--track", help="only tracks whose name contains this")
     p.set_defaults(f=cmd_automation)
     p = sub.add_parser("listen"); p.add_argument("--bars", type=float, default=4)
@@ -1380,6 +1507,7 @@ def main():
     p = sub.add_parser("backup"); p.add_argument("file", nargs="?"); p.set_defaults(f=cmd_backup)
     p = sub.add_parser("diff"); p.add_argument("file"); p.add_argument("--track"); p.set_defaults(f=cmd_diff)
     p = sub.add_parser("restore"); p.add_argument("file"); p.add_argument("--track")
+    p.add_argument("--to", metavar="TRACK", help="put the values of --track, as the backup holds it, in this track of the open set")
     p.add_argument("--dry-run", action="store_true"); p.set_defaults(f=cmd_restore)
     a = ap.parse_args()
     try:

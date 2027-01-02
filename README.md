@@ -35,6 +35,9 @@ format, plus plain Python scripts.
 | **5. Mix** | Reviews levels, buses, compression, sends and space, one decision at a time | "Review the drum bus and leave 1 to 2 dB of compression" |
 | **6. Premaster** | Sets the level an engineer asks for, gives you the export settings, and looks for problems in the file | "The engineer wants peaks at -6 dB. Get the set ready" |
 | **7. Master** | Helps you build and adjust a mastering chain, compare at equal volume, and measure the exported file | "Prepare a master around -14 LUFS and compare it with the mix" |
+| **8. Release** | Checks that each final file is the version you approved, and compares all the tracks of an EP or album | "These are the five masters. Do they fit together?" |
+
+Is there only a stereo file left, and no project? It can also help you to remaster it, or to make a longer version.
 
 Start at any stage. You can also use it only for quick jobs: "lower send B on the kick to -12 dB", "which values does this
 plugin accept?", "what changed since the backup?" or "undo the last change".
@@ -58,9 +61,10 @@ For a small, precise request it skips the proposal and just does it.
 | Known devices | Measured scales for 55 Live devices and 43 plugins. The agent can learn others |
 | Mixer | Volume, pan, sends, mute and solo, on tracks, returns and main |
 | Building | Tracks, instruments, effects, MIDI clips with notes, Arrangement and locators |
-| Measuring | Exported WAV files: loudness, true peak, tone, mono and sections, also against another file, and what a master does to the hits. Track meters in Live |
+| Measuring | Exported WAV files: loudness, true peak, tone, mono and sections, also against another file or as an album, and what a master does to the hits. Track meters in Live |
+| Audio clips | Finds clips with a late start, a cut end or Warp on, and empty places in the Arrangement |
 | Safety | `--dry-run`, read-back, `undo`, `backup`, `restore`, and `diff` for parameters, mixer, tracks and devices |
-| Guides for the agent | Working method, MIDI and arrangement, automation, mixing, mastering, and solving problems |
+| Guides for the agent | Working method, MIDI and arrangement, automation, mixing, mastering, remastering a stereo file, and solving problems |
 
 ## What stays in your hands
 
@@ -123,6 +127,8 @@ python3 skills/ableton-live/scripts/live.py backup before.json
 python3 skills/ableton-live/scripts/live.py diff before.json
 python3 skills/ableton-live/scripts/live.py learn "Drum Bus" compressor
 python3 skills/ableton-live/scripts/wav.py master.wav --bpm 120 --against premaster.wav --chain
+python3 skills/ableton-live/scripts/wav.py final.wav --same approved.wav
+python3 skills/ableton-live/scripts/wav.py masters/*.wav --album
 ```
 
 `params --ranges` lists what each control accepts. `learn` measures a device that has no scale yet: it moves the

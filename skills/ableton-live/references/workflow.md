@@ -55,6 +55,9 @@ Use it when the part already sounds good and the change is a matter of taste.
 | Mix | One decision at a time, measured in the busiest and the quietest sections | [mixing.md](mixing.md) |
 | Premaster | What the engineer asks for, and the export settings | [mastering.md](mastering.md) |
 | Master | The loudness goal, in a separate set | [mastering.md](mastering.md) |
+| Release | That every file is the approved one, and that they fit together | [mastering.md](mastering.md) |
+
+With only a stereo file and no project, the stages are others: see [remastering.md](remastering.md).
 
 Do not move to the next stage on your own: the user decides when a stage is finished. A problem found later is easier to
 fix where it starts, so go back to the mix instead of hiding it in the master.
