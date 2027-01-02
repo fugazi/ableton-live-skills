@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1] - 2027-01-01
+
+### Changed
+
+- **`clips` warns before a copy comes out short.** After switching Warp off, a Session clip can keep its old length, and the
+  copies to the Arrangement take it.
+- `clips` shows the speed at which a clip with Warp plays its file, and its last line counts the clips with Warp on and the
+  empty places. Before, it could say "Nothing to check" with a song played at the wrong tempo.
+
+### Fixed
+
+- Version 0.7.0 said that `clips` finds any late start. It finds the ones that Live leaves after an import and clips cut at their
+  left edge, but not a start marker dragged by hand. `clips` and the guide now ask to look at Start in the clip view.
+
+`restore --to` and `clips` were run on a real Live 12.4 with empty sets. `restore --to` copied a chain of two Live devices and
+one plugin: every parameter was equal afterwards, nothing else changed, and `undo` went back. In a second test, the window of the
+plugin showed the copied values. `clips` warned that a copy would end 8.000 s early, and the copy did.
+
 ## [0.7.0] - 2027-01-01
 
 ### Added

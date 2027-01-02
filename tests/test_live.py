@@ -240,15 +240,22 @@ class Shared(Case):
         clip, tracks = self.live.audio, self.live.tracks
         tracks[0]["session"] = [clip("Song", 0, 32, file_path=song, warping=True, loop_end=32.0)]
         tracks[0]["arrangement"] = [clip("Song", 0, 32, file_path=song)]
-        self.assertIn("Nothing to check", self.ok("clips"))
+        self.assertIn("\n1 with Warp on", self.ok("clips"))
+        tracks[0]["session"][0]["warping"] = False
+        tracks[0]["session"][0].update(loop_end=16.0)
+        del tracks[0]["session"][0]["start_time"], tracks[0]["session"][0]["end_time"]
+        self.assertIn("\nNothing to check\n", self.ok("clips"))
+        tracks[0]["session"][0].update(warping=True, loop_end=32.0)
         tracks[1]["arrangement"] = [clip("Loop", 40 + 4 * n, 44 + 4 * n, looping=True, warping=True) for n in range(3)]
         tracks[2]["arrangement"] = [clip("Song", 64, 93.0063, file_path=song, loop_start=0.5, loop_end=15.003),
                                     clip("Lost", 0, 8, file_path=str(self.home / "gone.wav"))]
         out = self.ok("clips")
         for text in ("slot 0               Song  · Warp on\n", "1.1.1 – 9.1.1        Song\n",
                      "11.1.1 – 14.1.1      Loop ×3  · Warp on  · Loop on\n",
-                     "17.1.1 – 24.2.1+     Song  ← starts 0.500 s into the file  ← ends 0.997 s before the file does",
-                     "Lost  ← file not found", "ends at 24.2.1+; no clip at 9.1.1 – 11.1.1, 14.1.1 – 17.1.1", "2 to check"):
+                     "17.1.1 – 24.2.1+     Song  ← starts 0.500 s into the file  ← ends 0.997 s before the file does\n",
+                     "Lost  ← file not found", "ends at 24.2.1+; no clip at 9.1.1 – 11.1.1, 14.1.1 – 17.1.1",
+                     "\n2 to check, unless they were cut on purpose; 2 with Warp on: right for a loop, not for a whole song; "
+                     "2 empty places in the Arrangement\n", "cannot be read: look at Start"):
             self.assertIn(text, out)
         tracks[2]["mute"] = True
         self.assertIn("ends at 14.1.1; no clip at 9.1.1 – 11.1.1 (muted", self.ok("clips"))
@@ -256,6 +263,20 @@ class Shared(Case):
         self.assertNotIn("Loop", out)
         self.assertNotIn("Arrangement:", out)
         self.assertEqual(self.live.log, [])
+
+    def test_clips_after_a_wrong_warp(self):
+        """As Live 12.4 left a file of 40 s: 64 beats with Warp, and the same length when Warp was switched off."""
+        markers = [dict(beat_time=0.0, sample_time=0.0), dict(beat_time=64.0, sample_time=40.0), dict(beat_time=64.03125, sample_time=40.01953125)]
+        song = self.live.audio("Song", 0, 64, looping=True, warping=True, loop_end=64.0, warp_markers=markers)
+        del song["start_time"], song["end_time"]
+        self.live.tracks[0]["session"] = [song]
+        out = self.ok("clips")
+        self.assertIn("Song  · Warp on, plays at 125.0 % of its speed  · Loop on\n", out)
+        self.assertNotIn("to check", out)
+        song.update(looping=False, warping=False, loop_end=40.0)
+        self.assertIn("Song  ← a new copy to the Arrangement would end 8.000 s early\n1 to check", self.ok("clips"))
+        song["length"] = 80.0
+        self.assertIn("Song\nNothing to check", self.ok("clips"))
 
     def test_diff_sees_devices_and_tracks(self):
         file = str(self.home / "copy.json")
