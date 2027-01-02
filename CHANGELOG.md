@@ -19,9 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Version 0.7.0 said that `clips` finds any late start. It finds the ones that Live leaves after an import and clips cut at their
   left edge, but not a start marker dragged by hand. `clips` and the guide now ask to look at Start in the clip view.
 
-`restore --to` and `clips` were run on a real Live 12.4 with an empty set. `restore --to` copied a chain of two Live devices and
-one plugin: every parameter was equal afterwards, nothing else changed, and `undo` went back. The plugin window was not checked.
-The new warnings of `clips` were checked with the values read in that test and with data saved from real sets.
+`restore --to` and `clips` were run on a real Live 12.4 with empty sets. `restore --to` copied a chain of two Live devices and
+one plugin: every parameter was equal afterwards, nothing else changed, and `undo` went back. In a second test, the window of the
+plugin showed the copied values. `clips` warned that a copy would end 8.000 s early, and the copy did.
 
 ## [0.7.0] - 2027-01-01
 
