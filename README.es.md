@@ -36,6 +36,9 @@ en tu idioma.
 | **5. Mezcla** | Revisa niveles, buses, compresión, envíos y espacio, una decisión a la vez | "Revisa el bus de batería y deja entre 1 y 2 dB de compresión" |
 | **6. Premáster** | Deja el nivel que pide un ingeniero, te da los ajustes de exportación y busca problemas en el archivo | "El ingeniero pide picos a -6 dB. Prepara el set" |
 | **7. Máster** | Te ayuda a montar y ajustar una cadena de mastering, comparar a igual volumen y medir el archivo exportado | "Prepara un máster cerca de -14 LUFS y compáralo con la mezcla" |
+| **8. Lanzamiento** | Comprueba que cada archivo final sea la versión que aprobaste y compara todos los temas de un EP o álbum | "Estos son los cinco másteres. ¿Quedan parejos?" |
+
+¿Solo queda un archivo estéreo y ya no tienes el proyecto? También te ayuda a remasterizarlo o a hacer una versión más larga.
 
 Empieza en la etapa que quieras. También sirve para tareas rápidas: "baja el envío B del kick a -12 dB", "¿qué valores
 acepta este plugin?", "¿qué cambió desde el respaldo?" o "deshaz el último cambio".
@@ -59,9 +62,10 @@ Si le pides algo pequeño y preciso, se salta la propuesta y lo hace.
 | Dispositivos conocidos | Escalas medidas de 55 dispositivos de Live y 43 plugins. El agente puede aprender otros |
 | Mezclador | Volumen, paneo, envíos, mute y solo, en pistas, retornos y máster |
 | Creación | Pistas, instrumentos, efectos, clips MIDI con notas, Arrangement y marcadores |
-| Medición | Archivos WAV exportados: sonoridad, pico real, tono, mono y secciones, también frente a otro archivo, y qué les hace el máster a los golpes. Medidores de las pistas en Live |
+| Medición | Archivos WAV exportados: sonoridad, pico real, tono, mono y secciones, también frente a otro archivo o como álbum, y qué les hace el máster a los golpes. Medidores de las pistas en Live |
+| Clips de audio | Encuentra los que empiezan tarde, terminan antes de tiempo o tienen Warp, y los huecos del Arrangement |
 | Seguridad | `--dry-run`, relectura, `undo`, `backup`, `restore` y `diff` para parámetros, mezclador, pistas y dispositivos |
-| Guías para el agente | Método de trabajo, MIDI y arreglo, automatización, mezcla, mastering y solución de problemas |
+| Guías para el agente | Método de trabajo, MIDI y arreglo, automatización, mezcla, mastering, remasterización de un archivo estéreo y solución de problemas |
 
 ## Lo que queda en tus manos
 
@@ -125,6 +129,8 @@ python3 skills/ableton-live/scripts/live.py backup antes.json
 python3 skills/ableton-live/scripts/live.py diff antes.json
 python3 skills/ableton-live/scripts/live.py learn "Drum Bus" compressor
 python3 skills/ableton-live/scripts/wav.py master.wav --bpm 120 --against premaster.wav --chain
+python3 skills/ableton-live/scripts/wav.py final.wav --same aprobado.wav
+python3 skills/ableton-live/scripts/wav.py masters/*.wav --album
 ```
 
 `params --ranges` muestra qué valores acepta cada control. `learn` mide un dispositivo que aún no tiene escala: mueve

@@ -7,12 +7,15 @@
   wav.py FILE --against OTHER.wav [--bpm 120]     the difference in loudness, tone and sections
   wav.py MASTER --against PREMASTER --bpm 120 --chain
                                                   also what the chain does to the hits, and how much it distorts
+  wav.py FILE --same APPROVED.wav                 whether the final file holds the same audio as the approved one
+  wav.py ONE TWO THREE… --album                   the files of a release side by side: loudness, tone, start and end
 
 Standard library only. Loudness (LUFS), true peak, loudness range and tone need ffmpeg installed; without
 it, the rest is still measured and the output says what is missing.
 """
 import argparse
 import cmath
+import glob
 import math
 import random
 import re
@@ -31,6 +34,9 @@ BANDS = ((20, 60), (60, 120), (120, 400), (400, 2000), (2000, 6000), (6000, 1800
 DIRT = BANDS[2:4]                                  # where distortion of kick and bass is heard
 SIZE = 4096                                        # samples of each spectrum
 FRAMES = 400                                       # spectra per section, spread over it
+
+
+MISSING = "Not measured, because ffmpeg is not installed: loudness (LUFS), true peak, range and tone"
 
 
 class WavError(Exception):
@@ -316,6 +322,150 @@ def chain(w, other, rows, bar, beats):
         print("  ← these files do not look like the same audio before and after a chain, or they start at different places")
 
 
+# ── The same audio ─────────────────────────────────────────────────────────
+SAME = -90.0                                       # dBFS: under the noise of a 16-bit file with dither
+BLOCK = 10                                         # seconds: how precisely a difference is located
+
+
+def shift(fw, w, fo, other):
+    """Samples that w arrives later than other, up to a minute: first by the shape of the peaks, then exactly."""
+    x, y = ([q["peak"] for q in f["rows"]] for f in (other, w))
+    x, y = ([v - sum(z) / len(z) for v in z] for z in (x, y))
+    best, lag = 0.0, 0
+    for k in range(-round(60 / STEP), round(60 / STEP) + 1):
+        total = sum(map(mul, x[max(-k, 0):], y[max(k, 0):]))
+        if total > best:
+            best, lag = total, k
+    rough = lag * round(w["rate"] * STEP)
+    if not rough:
+        return delay(fw, w, fo, other)
+    at = lambda f, n: dict(f, at=f["at"] + n * f["channels"] * f["bits"] // 8, frames=f["frames"] - n)
+    return rough + delay(fw, at(w, max(rough, 0)), fo, at(other, max(-rough, 0)))
+
+
+def block(f, w, start, n):
+    f.seek(w["at"] + start * w["channels"] * w["bits"] // 8)
+    return samples(f.read(n * w["channels"] * w["bits"] // 8), w["bits"], w["float"])
+
+
+def products(fw, w, fo, other, late):
+    """Energy of each file and what they share, for each BLOCK. Whole numbers, so that equal files differ by exactly zero."""
+    first, last = max(0, -late), min(other["frames"], w["frames"] - late)
+    out, n = [], BLOCK * w["rate"]
+    for start in range(first, last, n):
+        size = min(n, last - start)
+        (x, fx), (y, fy) = block(fo, other, start, size), block(fw, w, start + late, size)
+        fx, fy = (v if v == 1 else int(v) for v in (fx, fy))
+        xx, yy, xy = sum(map(mul, x, x)), sum(map(mul, y, y)), sum(map(mul, x, y))
+        count = len(x)
+        out.append(dict(at=start + late, n=count, xx=xx / fx ** 2 / count, yy=yy / fy ** 2 / count, xy=xy / (fx * fy) / count,
+                        rest=max(xx * fy ** 2 + yy * fx ** 2 - 2 * xy * fx * fy, 0) / (fx * fy) ** 2 / count))
+    return out
+
+
+def same(path, approved):
+    """Whether two exports hold the same audio, even if one starts later, lasts longer or has another bit depth."""
+    w, other = (dict(read(p), path=p) for p in (path, approved))
+    for key, what in (("rate", "sample rate"), ("channels", "number of channels")):
+        if w[key] != other[key]:
+            raise WavError(f"--same needs both files with the same {what}")
+    with open(path, "rb") as fw, open(approved, "rb") as fo:
+        late = shift(fw, w, fo, other)
+        rows = products(fw, w, fo, other, late)
+    if not rows:
+        raise WavError("The files have nothing in common to compare")
+    total = {k: sum(q[k] * q["n"] for q in rows) / sum(q["n"] for q in rows) for k in ("xx", "yy", "xy", "rest")}
+    gain = total["xy"] / total["xx"] if total["xx"] > 0 else 1.0
+    after = lambda q: max(q["yy"] - 2 * gain * q["xy"] + gain ** 2 * q["xx"], 0.0)     # what is left once the level is matched
+    left, worst = total["rest"], max(rows, key=lambda q: q["rest"])
+    bad = [q for q in rows if power_db(q["rest"]) >= SAME]
+    level_only = bool(bad) and gain > 0 and power_db(max(map(after, rows))) < SAME + max(db(gain), 0)
+    print(f"{w['path'].name}\nagainst {other['path'].name}")
+    if len(bad) == len(rows) and not level_only:   # without a match, where each one starts means nothing
+        print(f"NOT the same audio: all of it is different ({power_db(left):.1f} dBFS), or they start more than a minute apart")
+        return
+    print(f"  Starts {abs(late) / w['rate']:.3f} s {'later' if late > 0 else 'earlier'}" if late else "  Starts at the same sample")
+    missing = False
+    for name, f, before, end in ((w["path"].name, w, late, w["frames"] - late - other["frames"]),
+                                 (other["path"].name, other, -late, other["frames"] + late - w["frames"])):
+        for place, n, part in (("start", before, f["rows"][:max(round(before / f["rate"] / STEP), 1)]),
+                               ("end", end, f["rows"][-max(round(end / f["rate"] / STEP), 1):])):
+            if n > 0:
+                top = db(max(q["peak"] for q in part))
+                missing = missing or top >= -60
+                print(f"  {name} has {n / f['rate']:.3f} s more at the {place}: "
+                      + ("silence" if top < -60 else f"it reaches {top:.1f} dBFS  ← not silence"))
+    exact = "nothing" if not left else f"{power_db(left):.1f} dBFS"
+    print(f"  Difference between them: {exact}")
+    if not bad or level_only:
+        print("The same audio" + (f" at another level: {db(gain):+.2f} dB" if level_only else
+                                  ", apart from rounding or dither" if left else "")
+              + (", but only where both have it: one is missing a part" if missing else ""))
+    else:
+        t = worst["at"] / w["rate"]
+        print(f"NOT the same audio. They differ most at {clock(t)}–{clock(t + worst['n'] / w['channels'] / w['rate'])} "
+              f"({power_db(worst['rest']):.1f} dBFS)")
+        print(f"  {len(bad)} of {len(rows)} blocks of {BLOCK} s are different; the first one starts at {clock(bad[0]['at'] / w['rate'])}")
+
+
+# ── Album ──────────────────────────────────────────────────────────────────
+def loud_part(blocks):
+    """The level of the full sections: the middle value of 3 s windows within 2.5 LU of the loudest."""
+    power = [10 ** (m / 10) for _, m in blocks]
+    n = round(3 / STEP)
+    wide = [power_db(sum(power[i:i + n]) / n) for i in range(0, max(len(power) - n + 1, 0), 5)]
+    return median(v for v in wide if v >= max(wide) - 2.5) if wide else None
+
+
+def quiet(rows):
+    """Seconds under -60 dBFS at the beginning of these steps."""
+    return next((i for i, q in enumerate(rows) if db(q["peak"]) > -60), len(rows)) * STEP
+
+
+def album(paths, with_ffmpeg):
+    """The files side by side, in the order given."""
+    files = [measure(p, with_ffmpeg) for p in paths]
+    width = max(len(w["path"].stem) for w in files)
+    print(f"{'':<{width}}  {'length':>7}" + (f"  {'LUFS':>6}  {'loud':>6}  {'dBTP':>6}  {'range':>5}" if with_ffmpeg else f"  {'RMS':>6}  {'peak':>6}")
+          + f"  {'mono':>6}  {'silence at start, end':>21}")
+    for w in files:
+        w["full"] = loud_part(w["loud"]["blocks"]) if w["loud"] else None
+        numbers = ([w["loud"]["whole"], w["full"], w["loud"]["peak"]] if w["loud"] else
+                   [w["all"]["rms"], db(max(q["peak"] for q in w["rows"]))])
+        print(f"{w['path'].stem:<{width}}  {clock(w['seconds']):>7}" + "".join(f"  {show(v):>6}" for v in numbers)
+              + (f"  {show(w['loud']['range']):>5}" if w["loud"] else "") + f"  {show(-w['all']['loss']):>6}"
+              + f"  {quiet(w['rows']):>10.1f} s, {quiet(w['rows'][::-1]):.1f} s")
+    if with_ffmpeg:
+        print("  loud: loudness of the full sections, which the breaks do not lower. mono: dB lost when both channels are added")
+        near = [[b - w["loud"]["whole"] for b in w["bands"]] for w in files]
+        middle = [median(column) for column in zip(*near)]
+        print(f"Tone, next to the middle value of these files and at the same loudness (dB)\n{'':<{width}}"
+              + "".join(f"  {f'{a}–{b}':>10}" for a, b in BANDS) + "  Hz")
+        for w, row in zip(files, near):
+            print(f"{w['path'].stem:<{width}}" + "".join(f"  {round(v - m, 1) + 0.0:>+10.1f}" for v, m in zip(row, middle)))
+    notes = []
+    kinds = [(w["rate"], w["bits"], w["float"], w["channels"]) for w in files]
+    if len(set(kinds)) > 1:
+        notes.append("the files do not share one format: " + ", ".join(
+            f"{w['path'].stem} {w['bits']}-bit{' float' if w['float'] else ''} {w['rate'] / 1000:g} kHz"
+            f"{' mono' if w['channels'] == 1 else ''}" for w in files))
+    for w in files:
+        name = w["path"].stem
+        if w["loud"] and w["loud"]["peak"] > 0:
+            notes.append(f"{name}: true peak over 0 dBTP")
+        if db(w["last"]) > -60:
+            notes.append(f"{name}: the end may be cut ({show(db(w['last']), ' dB')} in the last 50 ms)")
+        dc = max(db(abs(sum(q[k] for q in w["rows"])) / w["frames"]) for k in "lr")
+        if dc > -60:
+            notes.append(f"{name}: DC offset {show(dc, ' dB')}")
+    if with_ffmpeg and None not in [w["full"] for w in files]:
+        order = sorted(files, key=lambda w: w["full"])
+        print(f"Full sections: {order[-1]['full'] - order[0]['full']:.1f} dB between the loudest ({order[-1]['path'].stem}) "
+              f"and the quietest ({order[0]['path'].stem})")
+    for note in notes:
+        print(f"  ← {note}")
+
+
 # ── Report ─────────────────────────────────────────────────────────────────
 def clock(seconds):
     return f"{int(seconds // 60)}:{seconds % 60:04.1f}"
@@ -371,7 +521,7 @@ def main():
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file")
+    ap.add_argument("files", nargs="+", metavar="FILE")
     ap.add_argument("--against", metavar="FILE", help="another WAV to compare with, such as the premaster or a reference")
     ap.add_argument("--bpm", type=float, help="tempo, to count in bars")
     ap.add_argument("--meter", default="4/4")
@@ -379,6 +529,8 @@ def main():
     ap.add_argument("--chain", action="store_true",
                     help="the --against file is this same audio before the chain: show what happens to the hits and the "
                          "distortion added; needs --bpm")
+    ap.add_argument("--same", metavar="FILE", help="an approved WAV: say whether FILE holds the same audio")
+    ap.add_argument("--album", action="store_true", help="compare all the files given, as tracks of one release")
     a = ap.parse_args()
     try:
         run(a)
@@ -393,6 +545,23 @@ def run(a):
         raise WavError("--sections counts in bars, so it needs --bpm")
     if a.chain and not (a.against and a.bpm):
         raise WavError("--chain needs --against with the file before the chain, and --bpm")
+    alone = [name for name in ("same", "album") if getattr(a, name)]
+    if alone and (len(alone) > 1 or a.against or a.bpm or a.sections):
+        raise WavError(f"--{alone[0]} goes alone, without --bpm, --sections, --against or the other one")
+    if a.album:
+        a.files = [f for name in a.files for f in (sorted(glob.glob(name)) if "*" in name else [name])]    # Windows leaves the * as it is
+        if len(a.files) < 2:
+            raise WavError("--album needs two files or more")
+        album(a.files, shutil.which("ffmpeg") is not None)
+        if shutil.which("ffmpeg") is None:
+            print(MISSING)
+        return
+    if len(a.files) > 1:
+        raise WavError("Several files go together only with --album; to compare two, use --against")
+    a.file = a.files[0]
+    if a.same:
+        same(*(Path(f).expanduser() for f in (a.file, a.same)))
+        return
     bar = bar_seconds(a) if a.bpm else None
     starts = None
     if a.sections:
@@ -437,7 +606,7 @@ def run(a):
         if a.chain:
             chain(w, other, rows, bar, int(a.meter.split("/")[0]))
     if not with_ffmpeg:
-        print("Not measured, because ffmpeg is not installed: loudness (LUFS), true peak, range and tone")
+        print(MISSING)
 
 
 if __name__ == "__main__":

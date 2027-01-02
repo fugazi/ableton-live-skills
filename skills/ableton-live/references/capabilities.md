@@ -29,6 +29,7 @@ the uri from `live.py raw get_browser_items_at_path '{"path": "plugins/VST3"}'`.
 | Device parameters on returns and main, as Live shows them | `live.py params` / `set` with the return's name, or `main` |
 | Devices inside a rack, up to four racks deep | `live.py params` / `set` with the device's name or its position in `map --racks`; `backup`, `diff`, `restore` and `undo` include them |
 | Meters of a passage | `live.py listen` |
+| Warp, start and end of audio clips, and empty places | `live.py clips` reads them (also with 1.7); changing them is for the user |
 | Browser search | `live.py find TEXT --category CATEGORY` |
 | Rename scenes | `raw get_structure`, then `raw edit_structure` with `action: rename_scene` |
 | Writing with a stale identifier | Rejected without changes; read again and repeat |
@@ -40,7 +41,8 @@ Limits:
 - Deletion is disabled by default in `~/.config/ableton-mcp/safety.json`. That is the user's safeguard, so do not
   change it on your own.
 - Each command takes about half a second. Group changes into one `live.py` call.
-- No version groups devices or saves a rack: the user does it in Live. After grouping, `diff`
+- No version groups devices or saves a rack: the user does it in Live. To reuse a chain without a rack, load its devices and
+  use `restore --track A --to B`; see [mastering.md](mastering.md). After grouping, `diff`
   reports the devices as moved into the rack, and their positions change.
 - Inside a rack, a control that follows a macro is disabled: move the macro. The return chains of a rack are only
   compared: `params` and `set` do not reach them. The volume of a chain is compared as an internal value, and `restore` does not touch it.

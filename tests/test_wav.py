@@ -189,6 +189,81 @@ class Wav(unittest.TestCase):
         self.fails("needs --against", a, "--chain", "--against", a)
         self.fails("same sample rate", a, "--chain", "--against", slow, "--bpm", "120")
 
+    def music(self, seconds, seed=5):
+        """Noise that changes level every quarter of a second, so that each moment is different."""
+        rng = random.Random(seed)
+        return [level * rng.uniform(-1, 1) for _ in range(seconds * 4) for level in [rng.uniform(0.05, 0.5)] for _ in range(RATE // 4)]
+
+    def same(self, final, approved, **kw):
+        return self.ok(wav(self.home / "final.wav", final, **kw), "--same", wav(self.home / "approved.wav", approved))
+
+    def test_same_audio(self):
+        x = self.music(24)
+        out = self.same(x, x)
+        for text in ("Starts at the same sample", "Difference between them: nothing", "\nThe same audio\n"):
+            self.assertIn(text, out)
+        out = self.same([0.0] * 20011 + x + [0.0] * 800, x)                   # far beyond one window, and not a whole step
+        for text in ("Starts 2.501 s later", "2.501 s more at the start: silence", "0.100 s more at the end: silence",
+                     "Difference between them: nothing", "\nThe same audio\n"):
+            self.assertIn(text, out)
+        self.assertIn("The same audio, apart from rounding or dither", self.same(x, x, bits=16))
+        self.assertIn("The same audio", self.same(x, x, bits=32, kind=3))
+        self.assertIn("The same audio at another level: -1.00 dB", self.same([v * 10 ** (-1 / 20) for v in x], x))
+
+    def test_same_finds_what_changed(self):
+        x = self.music(24)
+        edited = x[:13 * RATE] + [v * 0.9 for v in x[13 * RATE:14 * RATE]] + x[14 * RATE:]
+        out = self.same(edited, x)
+        self.assertIn("NOT the same audio. They differ most at 0:10.0–0:20.0", out)
+        self.assertIn("1 of 3 blocks", out)
+        for final, where in ((x[:-3 * RATE], "approved.wav has 3.000 s more at the end"),
+                             (x[3 * RATE:], "approved.wav has 3.000 s more at the start")):
+            out = self.same(final, x)
+            self.assertIn(where, out)
+            self.assertIn("← not silence", out)
+            self.assertIn("one is missing a part", out)
+        self.assertIn("NOT the same audio: all of it is different", self.same(self.music(24, seed=6), x))
+        self.assertIn("NOT the same audio: all of it is different", self.same([-v for v in x], x))
+        silence = [0.0] * RATE
+        self.assertIn("The same audio", self.same(silence, silence))
+
+    def test_album_without_ffmpeg(self):
+        a = wav(self.home / "one.wav", [0.0] * RATE + tone(2, -6) + [0.0] * (RATE // 2))
+        b = wav(self.home / "two.wav", tone(2, -12), tone(2, -12), bits=16)
+        out = self.ok(a, b, "--album")
+        self.assertRegex(out, r"one +0:03\.5 +-\d+\.\d +-6\.0 +\S+ +1\.0 s, 0\.5 s")
+        self.assertRegex(out, r"two +0:02\.0 +-15\.0 +-12\.0 +\S+ +0\.0 s, 0\.0 s")
+        for text in ("do not share one format: one 24-bit 8 kHz mono, two 16-bit 8 kHz", "two: the end may be cut", "ffmpeg is not installed"):
+            self.assertIn(text, out)
+        self.assertNotIn("one: the end", out)
+        self.assertEqual(self.ok(str(self.home / "*.wav"), "--album"), out)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_album(self):
+        """Two tracks with the same full sections: a long quiet break lowers the integrated loudness, not the loud part."""
+        full, rest = tone(6, -20, 1000, rate=48000), tone(6, -28, 1000, rate=48000)
+        bright = [x + y for x, y in zip(tone(12, -23, 1000, rate=48000), tone(12, -23, 8000, rate=48000))]
+        a = wav(self.home / "a.wav", full * 2, full * 2, rate=48000)
+        b = wav(self.home / "b.wav", full + rest, full + rest, rate=48000)
+        out = self.ok(a, b, "--album", ffmpeg=True)
+        self.assertRegex(out, r"(?m)^a +0:12\.0 +-20\.0 +-20\.0 +-20\.0 ")
+        self.assertRegex(out, r"(?m)^b +0:12\.0 +-2[1-3]\.\d +-20\.[0-4] +-20\.0 ")
+        self.assertIn("Full sections: 0.", out)
+        out = self.ok(a, wav(self.home / "c.wav", bright, bright, rate=48000), "--album", ffmpeg=True)
+        high = float(re.findall(r"(?m)^c .*", out)[1].split()[-1])
+        self.assertGreater(high, 10)
+
+    def test_modes_that_do_not_combine(self):
+        a, b = (wav(self.home / f"{n}.wav", tone(1, -6)) for n in "ab")
+        slow, wide = wav(self.home / "s.wav", tone(1, -6), rate=4000), wav(self.home / "w.wav", tone(1, -6), tone(1, -6))
+        self.fails("only with --album", a, b)
+        self.fails("two files or more", a, "--album")
+        self.fails("goes alone", a, "--same", b, "--bpm", "120")
+        self.fails("goes alone", a, b, "--album", "--against", b)
+        self.fails("goes alone", a, "--same", b, "--album")
+        self.fails("same sample rate", a, "--same", slow)
+        self.fails("same number of channels", a, "--same", wide)
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
     def test_loudness_and_tone(self):
         """A 1 kHz tone in both channels reads its peak level in LUFS, by the definition of the scale."""

@@ -5,6 +5,34 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2027-01-01
+
+### Added
+
+- **Guide to remaster and lengthen a track from a stereo file**, without its project: an approved sketch first, what to compare
+  before joining two parts, breaks made with the chords of the groove, and how to build it in Live.
+- **`live.py clips`** lists the audio clips of Session and Arrangement, and finds the ones that start late, end before their
+  file, lost their file or have Warp on, and the places where nothing plays.
+- **`live.py restore --track A --to B`** copies the values of a chain to another track, also in another set. It refuses if the
+  devices are not the same.
+- **`wav.py --same`** says whether a final file holds the same audio as the approved one, and if not, where it changes.
+- **`wav.py --album`** compares the files of a release: loudness of the whole and of the full sections, true peak, range, mono,
+  tone, silence and format.
+- Mastering guide: delivering without an engineer, and reusing a chain without saving a rack.
+- Arrangement guide: moving the whole song with Delete Time.
+
+### Changed
+
+- `wav.py` takes several files with `--album`.
+
+### Fixed
+
+- The guide said that only Live's window shows a late start marker. The script reads it, and `clips` reports it.
+- The guide did not say that audio clips copied to the Arrangement can end early.
+
+`--album` was run on the real masters of a release, and `--same` on one of them and altered copies of it. `clips` was checked
+with data saved from real sets. `restore --to` was tested only on the simulated Live.
+
 ## [0.6.0] - 2026-12-30
 
 ### Added

@@ -46,7 +46,7 @@ Move to the Arrangement when the user approves how the Session view sounds, not 
 4. One `raw create_locator` per section, with `name` and `time` in beats. Playback must be stopped: ask first if the
    set is playing. If it fails, check that the Arrangement view is active, move the cursor with
    `set_current_song_time` (`time`) and retry.
-5. Verify with `raw get_arrangement_clips`: no unexpected gaps or overlaps.
+5. Verify with `raw get_arrangement_clips`: no unexpected gaps or overlaps. For audio, `live.py clips` says it directly.
 6. Clips launched in Session keep playing over the Arrangement. No command changes that: ask the user to press
    **Back to Arrangement**.
 
@@ -58,14 +58,39 @@ Limits:
 - A new MIDI track is armed, and an armed track does not play its Arrangement clips. Disarm it with
   `raw set_track_mixer` (`arm: false`).
 - Arrangement clips and locators cannot be deleted. To silence a range, copy an empty clip over it, and say so.
-- `create_audio_clip` was seen importing a full song with **Warp on**, at a wrong tempo, and with its start and end cut.
-  Live can do it a few seconds after the import, so a first reading may still look right: compare the length of the clip
-  with the file again at the end. The script cannot change Warp: ask the user to switch it off in the clip
-  view and to put the start marker at the beginning. Copy the clip to the Arrangement only after that.
-- With Warp off, the start marker can still be some milliseconds late, or far into the song after a careless drag, and the
-  length that the script reads does not always show it. Read **Start** in the clip view: it must be 0. After exporting,
-  `wav.py --against` says if the lengths differ.
-- Copying a clip a few milliseconds shorter over an older one leaves a sliver of the old one at the end. If that part is
-  silent it does no harm; otherwise ask the user to delete it.
 - The script cannot draw automation. Build risers from clips with rising velocity, or see
   [automation.md](automation.md).
+
+## Long audio files
+
+`raw create_audio_clip` imports a WAV, but what Live does next can change it. Check the clips after the import, and again
+after copying them to the Arrangement:
+
+```bash
+python3 SKILL/scripts/live.py clips                  # every audio clip, in Session and in the Arrangement
+python3 SKILL/scripts/live.py clips --track "Groove"
+```
+
+- **Warp on.** Live can switch it on, at a wrong tempo, some seconds after the import, so read again at the end. No command
+  changes Warp or Loop: the user switches them off in the clip view.
+- **"starts 0.232 s into the file".** With Warp off, the start marker can still be late: by milliseconds, or far into the song
+  after a careless drag. The user puts Start at 0 in the clip view. Copy the clip to the Arrangement only after that.
+- **"ends 0.5 s before the file does".** Copies to the Arrangement were seen ending up to 2 beats early. Drag the right edge of
+  the clip: Live stops by itself at the end of the file.
+- **"no clip at 33.1.1 – 34.1.1"** lists the places where no track has a clip. Muted tracks do not count.
+
+`clips` reads the length of WAV files only; for other formats it cannot tell if the end is cut. With Warp or Loop on, it does
+not check the start and the end either. A clip cut on purpose is also listed: compare with what the user wanted.
+
+Copying a clip a few milliseconds shorter over an older one leaves a sliver of the old one at the end. If that part is
+silent it does no harm; otherwise ask the user to delete it.
+
+## Moving everything
+
+To move the whole song earlier, for example to remove the silence before it, the user selects that time in the Arrangement and
+chooses **Edit > Delete Time**. All the tracks move together, and so do the distances between clips. Dragging clips one by one
+loses them.
+
+- Locators inside the deleted range disappear: write down their names first, and create them again.
+- If the time removed is not a whole number of bars, the music no longer falls on the bars of the grid. Say it before.
+- Afterwards, run `live.py clips`, and tell the user the new end of the song, which is the length to export.

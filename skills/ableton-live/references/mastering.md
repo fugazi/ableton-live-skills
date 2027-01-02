@@ -2,8 +2,9 @@
 
 # Premaster and master
 
-Starting points, not a recipe. This workflow was followed from start to finish on two electronic tracks, in Live 12.4.
-Adapt the numbers to the music, and let the user judge the sound.
+Starting points, not a recipe. This workflow was followed from start to finish on seven electronic tracks, in Live 12.4.
+Adapt the numbers to the music, and let the user judge the sound. When there is only a stereo file, without a project, start
+with [remastering.md](remastering.md).
 
 ## Contents
 
@@ -11,7 +12,9 @@ Adapt the numbers to the music, and let the user judge the sound.
 - Exporting
 - DC offset
 - Mastering in Live
+- Reusing a chain
 - Measuring the file
+- Delivering without an engineer
 - After listening to the master
 
 ## Premaster for an engineer
@@ -32,7 +35,8 @@ Lowering the output does not repair clipping that happened earlier in the mix. L
 
 ## Exporting
 
-The script cannot export. Give the user the exact settings:
+No command exports. Give the user the exact settings. If you can control the screen and the user agrees, you can also do it
+yourself in Live's window: choosing another folder may need control of the full screen, so check the folder shown before saving.
 
 | Option | Value |
 |---|---|
@@ -43,7 +47,8 @@ The script cannot export. Give the user the exact settings:
 | Bit depth | What the engineer asks for. Otherwise 32 bits without dither if another program will process the file |
 | Dither | Only when the bit depth goes down (Triangular is a safe choice for 24 or 16 bits), and only once |
 
-Suggest a file name that does not overwrite the previous export.
+Suggest a file name that does not overwrite the previous export. The dialog takes its length from the selection, and "select
+all" can reach past the end of the song: check Length there, and then the length of the file.
 
 ## DC offset
 
@@ -72,9 +77,25 @@ Work in a separate set, with the premaster on **two audio tracks**: one with the
 - Match the level before comparing. A master 8 dB louder always seems better: lower it by the difference in LUFS.
 - Before the export, undo what you did to compare: solo, mute and faders.
 
-To reuse the chain, the user groups the devices and saves the rack with the disk icon in its title bar: the script can do
-neither. Its values fit one song. In the next one, set again the input gain, the threshold, the drive and the limiter
-input, in that order.
+## Reusing a chain
+
+The user can group the devices and save the rack with the disk icon in its title bar: the script can do neither. Without a
+rack, copy the values:
+
+1. In the finished set: `live.py backup chain.json`.
+2. In the other set, load the same devices in the same order, with `live.py load`, on a track of any name.
+3. Preview, and then write:
+   ```bash
+   python3 SKILL/scripts/live.py restore chain.json --track "Chain" --to "Chain 2" --dry-run
+   python3 SKILL/scripts/live.py restore chain.json --track "Chain" --to "Chain 2"
+   ```
+   It refuses if the devices are not the same, and `live.py undo` goes back. This was tested only on a simulated Live: compare
+   a few values with `live.py params`.
+4. Look at each plugin window once. A backup holds the parameters that Live exposes, and not modes that are not parameters,
+   samples, or plugin controls that were never configured.
+
+A chain fits one song. In the next one, set again the input gain, the threshold, the drive and the limiter input, in that
+order.
 
 ## Measuring the file
 
@@ -109,6 +130,36 @@ Chain           bars      hits   120–400 Hz  400–2000 Hz
 - **Hz**: what the chain adds next to the signal, once gain, delay and fixed EQ are removed. Closer to 0 is more. It counts
   distortion and also the movement of compressors, so use it to compare sections and versions, not as an absolute figure.
 - It reads 400 moments of each section, so a difference of about 1 dB means nothing. It adds 10 to 20 seconds.
+
+## Delivering without an engineer
+
+When the files go straight to a label or a distributor, nobody else will find a mistake. Ask what they want (format, peak
+level, names), and check the exact files that will be sent, after they are renamed.
+
+**Is it the version that was approved?** A fader moved after the last test changes the master.
+
+```bash
+python3 SKILL/scripts/wav.py "01 - Title.wav" --same "approved test.wav"
+```
+
+It says if both hold the same audio, also when one starts later, is at another level, has another bit depth or has a longer
+silence at the end. If not, it gives the place where they differ most. Free-running modulation can give a
+slightly different export each time: then the audio is "not the same", with a small difference all along. Judge it by its level.
+
+**Do the tracks belong together?** With two or more files:
+
+```bash
+python3 SKILL/scripts/wav.py masters/*.wav --album
+```
+
+- **loud** is the level of the full sections. Compare it before LUFS: a track with a long break has a lower LUFS, and raising it
+  for that reason makes its groove too loud.
+- **Tone** is the balance of each file next to the middle value of the release, at the same loudness. A difference of several dB
+  can be right: tell the user which track it is and in which band, and let them decide.
+- Lines with `←` are problems to explain: another format, a true peak over 0, an end that may be cut, a DC offset.
+- **Silence** at the start should be close to 0, and similar at the end of all the files.
+
+A track a little quieter than the others is not an error. Do not change approved masters only to make the numbers equal.
 
 ## After listening to the master
 

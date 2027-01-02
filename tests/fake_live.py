@@ -71,7 +71,14 @@ class FakeLive:
 
     @staticmethod
     def track(name, devices=()):
-        return dict(name=name, devices=list(devices), volume=0.0, pan=0.0, mute=False, solo=False, sends=[0.0, 0.0], clips={})
+        return dict(name=name, devices=list(devices), volume=0.0, pan=0.0, mute=False, solo=False, sends=[0.0, 0.0], clips={},
+                    session=[], arrangement=[])
+
+    @staticmethod
+    def audio(name, start, end, **more):
+        """An audio clip without Warp, as Live 12.4 describes it: loop_start and loop_end are seconds of the file."""
+        return dict(dict(name=name, start_time=start, end_time=end, length=end - start, is_audio_clip=True, is_midi_clip=False,
+                         looping=False, warping=False, loop_start=0.0, loop_end=(end - start) / 2), **more)
 
     # helpers
     def reshape(self):
@@ -109,11 +116,12 @@ class FakeLive:
         return out
 
     def track_json(self, i, t, full):
-        slots = [dict(index=n, has_clip=n in t["clips"], clip=None) for n in range(3)]
+        slots = [dict(index=n, has_clip=n in t["clips"] or n < len(t["session"]),
+                      clip=t["session"][n] if n < len(t["session"]) else None) for n in range(3)]
         volume = 0.0 if t["volume"] is None else 0.85 + t["volume"] / 40          # Live's internal value, -18 to 0 dB
         sends = [dict(index=n, name=r["name"], value=v) for n, (r, v) in enumerate(zip(self.returns, t["sends"]))]
         return dict(index=i, name=t["name"], mute=t["mute"], solo=t["solo"], clip_slots=slots,
-                    volume=volume, panning=t["pan"], sends=sends,
+                    volume=volume, panning=t["pan"], sends=sends, arrangement_clips=t["arrangement"],
                     devices=[self.device_json(n, d, full) for n, d in enumerate(t["devices"])])
 
     # commands

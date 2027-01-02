@@ -1,6 +1,6 @@
 ---
 name: ableton-live
-description: 'Controls an open Ableton Live set from any AI agent that can run shell commands: creates tracks, sounds and MIDI clips, builds the arrangement, and helps to mix and master, setting devices, plugins and the mixer in real units (dB, Hz, ms, ratio), and verifies, compares or undoes every change. Use when the user mentions Ableton, Live, AbletonMCP, their set, a track, clip, drum bus, rack, return or master, or a plugin (compressor, EQ, reverb, synth, VST3, UAD) and wants to create, analyze, improve, arrange, mix, master, compare or undo something in the session, even if they do not name this skill. Also use when AbletonMCP fails or does not connect. Not for other DAWs, or for theory or buying advice without a set to work on. Keywords: Ableton Live, AbletonMCP, mixing, mastering, sound design, MIDI, pista, mezcla, máster, arreglo, compresor.'
+description: 'Controls an open Ableton Live set from any AI agent that can run shell commands: creates tracks, sounds and MIDI clips, builds the arrangement, and helps to mix and master, setting devices, plugins and the mixer in real units (dB, Hz, ms, ratio), and verifies, compares or undoes every change. Use when the user mentions Ableton, Live, AbletonMCP, their set, a track, clip, drum bus, rack, return or master, or a plugin (compressor, EQ, reverb, synth, VST3, UAD) and wants to create, analyze, improve, arrange, mix, master, compare or undo something in the session, even if they do not name this skill. Also use when AbletonMCP fails or does not connect. Not for other DAWs, or for theory or buying advice without a set to work on. Keywords: Ableton Live, AbletonMCP, mixing, mastering, remaster, sound design, MIDI, pista, mezcla, máster, arreglo, compresor.'
 license: MIT
 ---
 
@@ -19,7 +19,8 @@ no MCP client. On Windows, use `python` or `py -3` if `python3` is not available
 - Build a device chain, a bus, a new track with an instrument, a MIDI clip, or an Arrangement from clips.
 - Save, compare or restore the parameters of a set, or undo a change made here.
 - Read the automation of a saved set, and plan or verify a curve.
-- Measure an exported WAV (loudness, true peak, tone, sections), or compare it with another one.
+- Measure an exported WAV (loudness, true peak, tone, sections), or compare it with another one or with a whole release.
+- Remaster or lengthen a track when only its stereo file is left.
 - Diagnose why AbletonMCP does not answer.
 
 Do not use it for other DAWs, or for advice that needs no open set. It needs a shell on the same computer as
@@ -35,7 +36,7 @@ python3 SKILL/scripts/live.py map       # tracks, devices, clips, returns and ma
 python3 SKILL/scripts/live.py mix       # levels, pan and sends of every track; `mix kick` for one (1.9+)
 ```
 
-`status`, `map`, `params`, `find`, `diff`, and `mix` without values only read.
+`status`, `map`, `params`, `find`, `clips`, `diff`, and `mix` without values only read.
 
 - Resolve tracks and devices **by name in every session**. Indices start at 0 and shift when something is
   added or moved. A number inside a name is not the index: "2 Bass" may be index 1.
@@ -54,11 +55,15 @@ python3 SKILL/scripts/live.py mix       # levels, pan and sends of every track; 
 | A device inside a rack (1.9+) | The same commands, with its name or the position that `map --racks` shows, such as `0/0/2` |
 | Save, compare, go back | `live.py backup` / `diff` / `restore` / `undo` |
 | New track, instrument or effect, MIDI clip | `live.py new-track` / `find` / `load` / `clip`; read [midi-arrangement.md](references/midi-arrangement.md) |
+| Copy the values of a chain to another track or set | `live.py restore FILE --track A --to B`; see "Reusing a chain" in [mastering.md](references/mastering.md) |
+| Audio clips that start late, end early, leave gaps or have Warp on | `live.py clips`; see "Long audio files" in [midi-arrangement.md](references/midi-arrangement.md) |
 | Scenes, Arrangement, locators, anything else | `live.py raw COMMAND JSON`, or the AbletonMCP tools if your client has them |
 | Automation | `live.py automation FILE.als` reads it; to draw or verify it, read [automation.md](references/automation.md) |
 | Mix, bus and gain decisions; reading meters | [mixing.md](references/mixing.md) |
 | Measure a passage in Live | `live.py listen --at BAR --bars N` (1.9+); it plays and stops, so warn first: [mixing.md](references/mixing.md) |
 | Measure or compare exported files | `wav.py FILE --bpm N`, with `--against OTHER.wav`; `--chain` shows what a master does to the hits. Live can be closed |
+| Final files of a release | `wav.py FILE --same APPROVED.wav`, and `wav.py *.wav --album`: "Delivering without an engineer" in [mastering.md](references/mastering.md) |
+| Remaster or lengthen a stereo file, without the project | [remastering.md](references/remastering.md) |
 | Notes after hearing the master ("the kick is too loud at 0:33") | "After listening to the master" in [mastering.md](references/mastering.md) |
 | Premaster, mastering, export settings | [mastering.md](references/mastering.md) |
 | Something Live does not expose (gain reduction, levels in dB, hidden plugin knobs) | The plugin window; see "Looking at the screen" in [mixing.md](references/mixing.md) |
@@ -127,6 +132,7 @@ In the user's language, with the units they see on screen and never internal val
 - [midi-arrangement.md](references/midi-arrangement.md): tracks, notes, clips, Arrangement and locators.
 - [automation.md](references/automation.md): reading it from the saved set, drawing it, verifying each point.
 - [mixing.md](references/mixing.md): gain staging, bus compression, fair A/B, meters and plugin windows.
-- [mastering.md](references/mastering.md): premaster level, export settings, DC offset, mastering chain, measuring the file, and what
-  to do after hearing the master.
+- [mastering.md](references/mastering.md): premaster level, export settings, DC offset, mastering chain, measuring the file,
+  delivering a release, and what to do after hearing the master.
+- [remastering.md](references/remastering.md): a new master, or a longer version, from a stereo file.
 - [troubleshooting.md](references/troubleshooting.md): symptoms, causes and fixes.
